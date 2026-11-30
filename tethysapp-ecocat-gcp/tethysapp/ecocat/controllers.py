@@ -498,7 +498,7 @@ def input(request, app_workspace, user_workspace):
     
     return App.render(request, 'input.html', context)
 
-@controller(name='labelling', user_workspace=True)
+@controller(name='labelling', user_workspace=True, app_workspace=True)
 def labelling(request, app_workspace, user_workspace):
     """
     Controller for the 'Labelling' page.
