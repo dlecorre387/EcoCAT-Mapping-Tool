@@ -440,7 +440,7 @@ def input(request, app_workspace, user_workspace):
     # Button to delete all current user inputs
     reset_button = Button(name='reset',
                         display_text="Delete Inputs",
-                        icon='trash-fill',
+                        icon='trash3',
                         style='danger',
                         attributes={'form': 'input-form',
                                     'title': "Delete the chosen assessment year(s) and RoI. This will also delete any labelling or ecosystem maps that have been created so far."},
@@ -449,7 +449,7 @@ def input(request, app_workspace, user_workspace):
     # Button to use the example user inputs
     example_button = Button(name='example',
                         display_text="Use Example",
-                        icon='box-fill',
+                        icon='archive',
                         style='secondary',
                         attributes={'form': 'input-form',
                                     'title': "Use the assessment years, RoI and labels already created for an example ecosystem (the Itigi-Sumbu thicket found in Tanzania)."},
@@ -458,15 +458,15 @@ def input(request, app_workspace, user_workspace):
     # Button to download the RoI as a GeoJSON
     generate_button = Button(name='generate',
                         display_text="Download RoI",
-                        icon='cloud-download-fill',
+                        icon='download',
                         style='secondary',
                         attributes={'id': 'generate',
                                     'title': "Download the current RoI shown on screen as a GeoJSON. This can be used to re-upload to the tool in future."})
-        
+    
     # Button to save the user inputs
     submit_button = Button(name='submit',
                         display_text="Save Inputs",
-                        icon='chevron-right',
+                        icon='floppy',
                         style='success',
                         attributes={'id': 'submit',
                                     'form': 'input-form',
@@ -475,8 +475,8 @@ def input(request, app_workspace, user_workspace):
     
     # Button to move onto the next page
     next_button = Button(name='next',
-                        display_text="Go To Next Step",
-                        icon='chevron-double-right',
+                        display_text="Next Page",
+                        icon='chevron-right',
                         style='primary',
                         attributes={'form': 'next-form',
                                     'title': "Go to the 'Labelling' page, provided that all user inputs have been saved."},
@@ -499,7 +499,7 @@ def input(request, app_workspace, user_workspace):
     return App.render(request, 'input.html', context)
 
 @controller(name='labelling', user_workspace=True)
-def labelling(request, user_workspace):
+def labelling(request, app_workspace, user_workspace):
     """
     Controller for the 'Labelling' page.
     """
@@ -509,10 +509,8 @@ def labelling(request, user_workspace):
     layer = 'visible'
     roi = ''
 
-    # Initialise the year and layer options
+    # Initialise the year
     year_options = []
-    layer_ids = LAYERS.keys()
-    layer_names = [LAYERS[l]['name'] for l in layer_ids]
 
     # Initialise the error messages
     year_error = ""
@@ -523,12 +521,29 @@ def labelling(request, user_workspace):
     map_layers = []
 
     # Set the default values of the training samples and ecosystem/background labels
-    samples = None
-    ecosystem = None
-    background = None
+    samples = ecosystem = background = None
 
     # Make sure to catch any errors to keep the tool running
     try:
+
+        # Get the layer options
+        layer_ids = LAYERS.keys()
+        layer_names = [LAYERS[l]['name'] for l in layer_ids]
+
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        incrs = settings_dict.get('incrs', None)
+        scale = settings_dict.get('scale', None)
+        spacing = settings_dict.get('spacing', None)
+        if incrs is None or scale is None or spacing is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
         # Get the user input as a dictionary if it exists
         user_dict = get_user_input(user_workspace.path, 'input')
@@ -542,9 +557,6 @@ def labelling(request, user_workspace):
             # Create the layer options based on the selected assessment years
             year_options = [(year, year) for year in user_dict['years']]
 
-            # Get the scale
-            scale = user_dict['scale']
-
             # Get the previously selected year and class
             if user_dict.get('selection', None) is not None:
                 default_year = user_dict['selection'].get('year', None)
@@ -555,9 +567,6 @@ def labelling(request, user_workspace):
                 default_year = user_dict['years'][0]
                 if default_class_name is None:
                     default_class_name = 'ecosystem'
-
-            # Update the custom settings
-            update_settings(user_workspace=user_workspace)
 
         else:
             raise OSError("Please complete the 'User Input' page before labelling")
@@ -682,7 +691,7 @@ def labelling(request, user_workspace):
                                 raise ValueError(geoms_error)
 
                             # Convert any polygons to points with a set spacing
-                            point_geoms = convert_polygons_to_points(geoms, scale)
+                            point_geoms = convert_polygons_to_points(geoms, scale, spacing)
 
                             # Check that the geometry is still valid
                             point_geoms, geoms_error = check_geom(point_geoms)
@@ -1079,13 +1088,15 @@ def classification(request, user_workspace):
     # Initialise the view of the map and the overlay GeoJSON
     map_layers = []
 
-    # Initialise the year and layer options
+    # Initialise the year
     year_options = []
-    layer_ids = LAYERS.keys()
-    layer_names = [LAYERS[l]['name'] for l in layer_ids]
 
     # Make sure to catch any errors to keep the tool running
     try:
+
+        # Get the layer options
+        layer_ids = LAYERS.keys()
+        layer_names = [LAYERS[l]['name'] for l in layer_ids]
 
         # Get the user input as a dictionary if it exists
         user_dict = get_user_input(user_workspace.path, 'input')
@@ -1116,9 +1127,6 @@ def classification(request, user_workspace):
             if user_dict.get('selection', None) is not None:
                 user_dict.pop('selection')
                 add_user_input(user_workspace.path, user_dict, 'input')
-
-            # Update the custom settings
-            update_settings(user_workspace=user_workspace)
 
         else:
             raise OSError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
@@ -1756,8 +1764,8 @@ def get_roi(request):
 
     return JsonResponse(response_data)
 
-@controller(url='labelling/get-labels/')
-def get_labels(request):
+@controller(url='labelling/get-labels/', user_workspace=True, app_workspace=True)
+def get_labels(request, app_workspace, user_workspace):
     """
     Controller to download the labels as a GeoJSON.
     """
@@ -1770,6 +1778,21 @@ def get_labels(request):
         return HttpResponseNotAllowed(['POST'])
 
     try:
+
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        incrs = settings_dict.get('incrs', None)
+        outcrs = settings_dict.get('outcrs', None)
+        outformat = settings_dict.get('outformat', None)
+        if incrs is None or outcrs is None or outformat is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
         # Try to get the geometries from the user
         geom = request.POST.get('geom', None)

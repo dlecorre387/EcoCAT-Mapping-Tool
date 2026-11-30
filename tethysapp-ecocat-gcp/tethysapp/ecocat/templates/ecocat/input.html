@@ -26,11 +26,11 @@
   {% gizmo interval_input %}
 
   <ol start="3">
-    <li>Click <a style="color: #5cb85c;"><i class="bi bi-chevron-right"></i> Save Inputs</a> to save the chosen RoI and years <i class="bi bi-info-circle" title="Save your chosen Region of Interest (RoI) and assessment year(s) by clicking the 'Save Inputs' button in the bottom right of the screen."></i></li>
+    <li>Save your chosen inputs <i class="bi bi-info-circle" title="Save your chosen Region of Interest (RoI) and assessment year(s) by clicking the 'Save Inputs' button in the bottom right of the screen."></i></li>
   </ol>
 
   <ol start="4">
-    <li>Lastly, click <a style="color: #337ab7"><i class="bi bi-chevron-double-right"></i> Go to Next Step</a> to move onwards <i class="bi bi-info-circle" title="Once you have saved your inputs, click the 'Go to Next Step - Labelling' button in the bottom right of the screen to move onto the next part of the EcoCAT Mapping Tool"></i></li>
+    <li>Go to the next page <i class="bi bi-info-circle" title="Once you have saved your inputs, click the 'Next Step' button in the bottom right of the screen to move onto the next part of the EcoCAT Mapping Tool"></i></li>
   </ol>
   
 {% endblock %}
@@ -49,9 +49,9 @@
 {% endblock %}
 
 {% block app_actions %}
+  {% gizmo reset_button %}
   {% gizmo example_button %}
   {% gizmo generate_button %}
-  {% gizmo reset_button %}
   {% gizmo submit_button %}
   <form id="next-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
