@@ -20,6 +20,7 @@ requirements:
     - pyproj
     - pygbif
     - geopandas
+    - statsmodels
   npm:
 
 post:
