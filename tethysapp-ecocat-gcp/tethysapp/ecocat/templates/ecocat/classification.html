@@ -10,9 +10,14 @@
   {% gizmo year_input %}
 
   <ol start="2">
+    <li>Generate your samples <i class="bi bi-info-circle" title=""></i></li>
+  </ol>
+  {% gizmo samples_input %}
+  {% gizmo generate_button %}
+
+  <ol start="2">
     <li>Display some satellite data <i class="bi bi-info-circle" title="Display some satellite data on the map that could aid with validating your ecosystem map, such as a visible image, NDVI or elevation. This may take 1-2 minutes to load for the first time as we collect the images, so please wait. If you see gaps in the image, then these pixels fall outside of the current min/max range."></i></li>
   </ol>
-  <p>Pick the type of satellite data:</p>
   {% gizmo layer_input %}
   <p><b>(Optional)</b> Change the contrast:</p>
   <div style="width: 230px; margin-left: 20px; margin-bottom: 1rem;">
@@ -72,9 +77,9 @@
 {% endblock %}
 
 {% block app_actions %}
-  {% gizmo label_button %}
-  {% gizmo metrics_button %}
   {% gizmo classify_button %}
+  {% gizmo metrics_button %}
+  {% gizmo label_button %}
   {% gizmo export_button %}
 {% endblock %}
 

@@ -5,6 +5,7 @@ from geojson import Point, Polygon, MultiPolygon, Feature, FeatureCollection
 from ee.ee_exception import EEException
 from pygbif import occurrences as occ
 from pygbif import species
+from statsmodels.stats.outliers_influence import variance_inflation_factor
 from typing import Optional, Tuple
 from . import params as gee_account
 from .gee_functions import *
@@ -463,38 +464,7 @@ def get_image_url(user_workspace: str, year: str, layer: str, tile_scale: int = 
 
     return url, min_str, max_str, warning
 
-def get_samples_collection(user_workspace: str, year: str, tile_scale: int) -> str:
-
-    # Get the user input as a dictionary if it exists
-    user_dict = get_user_input(user_workspace.path, 'input')
-
-    # Get the RoI as a GeoJSON if it exists
-    roi = get_user_input(user_workspace.path, 'roi')
-
-    # Get the ecosystem and background labels as GeoJSONs if they exist
-    ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-    background = get_user_input(user_workspace.path, 'background', year)
-
-    # Check that the user input has been created
-    if user_dict and roi:
-
-        # Get the scale
-        scale = user_dict['scale']        
-
-        # Get the assessment window
-        if user_dict.get(str(year), None) is None:
-            raise OSError(f"Please create and save your ecosystem and background labels before attempting to download the training data")
-        elif user_dict[str(year)].get('window', None) is None:
-            raise OSError("Please display an image at least once (to calculate the optimal assessment window) before attempting to download training data")
-        else:
-            window = user_dict[str(year)]['window']
-        
-    else:
-        raise OSError("Please complete the 'User Input' page before attempting to download training data")
-
-    # Check that the ecosystem and background labels are present
-    if not (ecosystem and background):
-        raise OSError("Please create and save your ecosystem and background labels before attempting to download the training data")
+def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: dict, window: int, scale: int, spacing: int, reduce: int, tile_scale: int, n_folds: int = 3, seed: int = 42) -> str:
 
     # Convert the RoI and ecosystem labels to GEE FeatureCollections
     roi_collection = ee.FeatureCollection(roi)
@@ -502,20 +472,12 @@ def get_samples_collection(user_workspace: str, year: str, tile_scale: int) -> s
     # Get the RoI as a geometry
     roi_geom = roi_collection.geometry()
 
-    # If using MODIS as the training data
-    if int(year) >= 2000 and scale >= 500:
-
-        # Get a composite of MODIS data
-        training_data = get_modis_composite(year=year,
-                                            roi_geom=roi_geom,
-                                            tile_scale=tile_scale)
-
     # If using Landsat as the training data
-    elif int(year) < 2017:
+    if int(year) < 2017:
 
         # Get the Landsat collection
         training_data = get_landsat_composite(year=year, 
-                                            roi_geom=roi_geom,
+                                            roi_geom=roi_geom, 
                                             scale=scale,
                                             window=window, 
                                             tile_scale=tile_scale)
@@ -531,48 +493,38 @@ def get_samples_collection(user_workspace: str, year: str, tile_scale: int) -> s
         training_data = ee.ImageCollection("GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL").filterBounds(roi_geom).filterDate(start_date, end_date).median()
 
     # Reproject to the chosen scale
-    training_data = training_data.reproject(crs='EPSG:4326', scale=scale)
-
-    # Define a function for creating a fixed grid of points within a polygon
-    def fixed_grid(feat):
-        geom = ee.Feature(feat).geometry()
-        grids = geom.coveringGrid(proj=geom.projection(), scale=2 * scale)
-        return grids.map(lambda grid: ee.Feature(ee.Feature(grid).centroid(maxError=0.1))).filter(ee.Filter.contains(leftValue=geom, rightField='.geo'))
+    training_data = training_data.reproject(crs='EPSG:4326', scale=scale).clipToCollection(roi_collection)
 
     # Convert the ecosystem and background labels to GEE FeatureCollections
     ecosystem_collection = ee.FeatureCollection(ecosystem)
     background_collection = ee.FeatureCollection(background)
 
     # If the ecosystem was labelled using points
-    if ecosystem['features'][0]['geometry']['type'] == 'Point':
-        ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale, geometries=True)
-
-    # If the ecosystem was labelled using polygons
-    elif ecosystem['features'][0]['geometry']['type'] == 'Polygon':
-        ecosystem_points = ecosystem_collection.map(fixed_grid).flatten()
-        ecosystem_samples = training_data.sampleRegions(collection=ecosystem_points, tileScale=tile_scale, geometries=True)
-
-    # If the background was labelled using points
-    if background['features'][0]['geometry']['type'] == 'Point':
-        background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale, geometries=True)
-
-    # If the background was labelled using polygons
-    elif background['features'][0]['geometry']['type'] == 'Polygon':
-        background_points = background_collection.map(fixed_grid).flatten()
-        background_samples = training_data.sampleRegions(collection=background_points, tileScale=tile_scale, geometries=True)
+    ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale)
+    background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale)
 
     # Assign the class label to each sample
     ecosystem_samples = ecosystem_samples.map(lambda feat: feat.set('class', 1))
     background_samples = background_samples.map(lambda feat: feat.set('class', 0))
-    samples = ecosystem_samples.merge(background_samples)
 
-    # Get the predictors from the training data
-    predictors = training_data.bandNames()
+    # Assign a validation fold to the samples, stratifying by class
+    ecosystem_samples = ecosystem_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
+    background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
 
-    # Remove all null samples
-    samples = samples.select(predictors.add('class')).filter(ee.Filter.notNull(predictors.add('class')))
-    
-    return samples.getInfo()
+    # Get the samples as a client-side dictionary to be able to perform VIF
+    samples_collection = ecosystem_samples.merge(background_samples).getInfo()
+
+    # Perform VIF to remove co-linear variables
+    predictors = samples_collection['features'][0]['properties'].keys()
+    vif_predictors = [variance_inflation_factor([feat['properties'][predictors[i]] for feat in samples_collection['features']], i) for i in range(len(predictors))]
+
+    # Remove high VIF predictors (VIF > 5) from the samples
+    high_vif_predictors = [predictor for i, predictor in enumerate(predictors) if vif_predictors[i] >= 5]
+    for high_vif in high_vif_predictors:
+        for i in range(len(samples_collection['features'])):
+            samples_collection['features'][i]['properties'].pop(high_vif)
+
+    return samples_collection    
 
 def get_classification_url(user_workspace: str, year: str, tile_scale: int) -> Tuple[str, str]:
     """

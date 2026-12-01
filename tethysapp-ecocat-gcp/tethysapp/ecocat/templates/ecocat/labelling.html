@@ -12,7 +12,6 @@
   <ol start="2">
     <li>Display some satellite data <i class="bi bi-info-circle" title="Display some satellite data on the map that could aid with labelling, such as a visible image, NDVI or elevation. This may take 1-2 minutes to load for the first time as we collect the images, so please wait. If you see gaps in the image, then these pixels fall outside of the current min/max range."></i></li>
   </ol>
-  <p>Pick the type of satellite data:</p>
   {% gizmo layer_input %}
   <p><b>(Optional)</b> Change the contrast:</p>
   <div style="width: 230px; margin-left: 20px; margin-bottom: 1rem;">
@@ -22,23 +21,19 @@
   {% gizmo load_button %}
 
   <ol start="3">
-    <li>Create your labels <i class="bi bi-info-circle" title="Draw your own ecosystem and non-ecosystem background labels as points OR polygons using the drawing controls in the top-left corner of the map. Otherwise, you can upload a GeoJSON file containing existing ecosystem or background labels."></i></li>
+    <li>Create your labels <i class="bi bi-info-circle" title="Draw your own ecosystem and non-ecosystem background labels as points OR polygons using the drawing controls in the top-left corner of the map. Otherwise, you can upload a vecotr file containing existing ecosystem or background labels."></i></li>
   </ol>
   <p>Target class being labelled:</p>
   {% gizmo class_input %}
-  <p>Draw point <b>OR</b> polygon labels for this class using the controls:</p>
-  <p><b>OR</b> Upload a GeoJSON:</p>
-  <input type="file" id="label-file" name="label-file" accept=".geojson" form="label-form" style="margin-left: 20px; margin-right: 20px; padding-bottom: 1rem;">
+  <p>Draw labels using the controls:</p>
+  <p><b>OR</b> Upload labels:</p>
+  <input type="file" id="label-file" name="label-file" accept=".geojson,.shp,.shx,.dbf,.prj" form="label-form" style="margin-left: 20px; margin-right: 20px; padding-bottom: 1rem;">
   <div style="width: 230px; margin-left: 20px; margin-bottom: 1rem;">
     {% gizmo n_labels %}
   </div>
   
   <ol start="4">
-    <li>Click <a style="color: #5cb85c;"><i class="bi bi-chevron-right"></i> Save/Upload</a> to save your labelling progress <i class="bi bi-info-circle" title="Save your drawn or uploaded labels for this particular assessment year by clicking the 'Save Labels' button in the bottom right."></i></li>
-  </ol>
-
-  <ol start="5">
-    <li>Repeat these steps for all years, then click <a style="color: #337ab7"><i class="bi bi-chevron-double-right"></i> Go To Next Step</a> to move onwards <i class="bi bi-info-circle" title="Once ecosystem and background labels have been created for all assessment years, move to the next step by clicking the 'Go To Next Step - Mapping' button in the bottom right."></i></li>
+    <li>Save your labels and repeat for all years, then go to the next page <i class="bi bi-info-circle" title="Save your drawn or uploaded labels for this particular assessment year by clicking the 'Save/Upload Labels' button in the bottom right. Once ecosystem and background labels have been created for all assessment years, move to the next step by clicking the 'Next Step' button in the bottom right."></i></li>
   </ol>
 
 {% endblock %}
@@ -66,9 +61,9 @@
 {% endblock %}
 
 {% block app_actions %}
+  {% gizmo delete_button %}
   {% gizmo points_button %}
   {% gizmo labels_button %}
-  {% gizmo delete_button %}
   {% gizmo save_button %}
   <form id="next-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}

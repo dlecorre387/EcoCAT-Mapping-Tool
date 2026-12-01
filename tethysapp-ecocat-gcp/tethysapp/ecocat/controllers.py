@@ -368,7 +368,7 @@ def input(request, app_workspace, user_workspace):
 
     # Otherwise, centre on RBG Kew
     else:
-        initial_view = MVView(projection='EPSG:4326', center=[-0.295, 51.478], zoom=15, maxZoom=18, minZoom=2)
+        initial_view = MVView(projection='EPSG:4326', center=[0, 0], zoom=2, maxZoom=18, minZoom=2)
 
     # Map view for drawing and displaying the chosen RoI
     map_view = MapView(height='100%',
@@ -506,7 +506,7 @@ def labelling(request, app_workspace, user_workspace):
 
     # Initialise the default year, class, layer and RoI
     default_year = default_class_name = None
-    layer = 'visible'
+    layer = None
     roi = ''
 
     # Initialise the year
@@ -520,8 +520,8 @@ def labelling(request, app_workspace, user_workspace):
     drawing_options = None
     map_layers = []
 
-    # Set the default values of the training samples and ecosystem/background labels
-    samples = ecosystem = background = None
+    # Set the default values of the ecosystem/background labels
+    ecosystem = background = None
 
     # Make sure to catch any errors to keep the tool running
     try:
@@ -607,10 +607,6 @@ def labelling(request, app_workspace, user_workspace):
                     # Record the window for collecting images for each assessment year
                     if user_dict.get(str(year), None) is None:
                         user_dict[str(year)] = {}
-
-                    # Retrieve uploaded training samples
-                    if request.FILES and 'samples-file' in request.FILES:
-                        samples = handle_upload(request, id='samples-file')
                     
                     # If there are training samples
                     if samples is not None:
@@ -846,7 +842,7 @@ def labelling(request, app_workspace, user_workspace):
 
     # Otherwise, centre on RBG Kew
     else:
-        initial_view = MVView(projection='EPSG:4326', center=[-0.295, 51.478], zoom=15, maxZoom=18, minZoom=2)
+        initial_view = MVView(projection='EPSG:4326', center=[0, 0], zoom=2, maxZoom=18, minZoom=2)
 
     # If the ecosystem is being labelled
     if default_class_name == 'ecosystem':
@@ -935,6 +931,7 @@ def labelling(request, app_workspace, user_workspace):
                             display_text="",
                             options=layer_options,
                             initial=layer,
+                            select2_options={'placeholder': 'Pick a type of satellite data'},
                             attributes={'id': 'layer',
                                         'form': 'label-form'})
     
@@ -987,19 +984,21 @@ def labelling(request, app_workspace, user_workspace):
                         placeholder=ecosystem_str + background_str if ecosystem is not None or background is not None else "No labels saved yet",
                         disabled=True)
     
-    # Text input to display how many training samples have been reused from a previous assessment year
-    n_samples = TextInput(name='n_samples',
-                        display_text="",
-                        initial=None,
-                        placeholder=f"{len(samples['features'])} samples" if samples is not None else "No training data uploaded",
-                        disabled=True)
-    
     # Button to load the map
     load_button = Button(name='load',
                         display_text="Load Image",
-                        icon='image-fill',
+                        icon='image',
                         style='secondary',
                         attributes={'id': 'load'})
+
+    # Button to delete the labels of the selected class, or any training samples that have been uploaded
+    delete_button = Button(name='delete',
+                        display_text=f"Delete Labels",
+                        icon='trash3',
+                        style='danger',
+                        attributes={'form': 'label-form',
+                                    'title': "Delete all labels for your selected assessment year and target class."},
+                        submit=True)
 
     # Button to download the current polygon labels as points
     points_button = Button(name='points',
@@ -1014,32 +1013,15 @@ def labelling(request, app_workspace, user_workspace):
     # Button to download the current labels of the selected class
     labels_button = Button(name='labels',
                         display_text=f"Download Labels",
-                        icon='cloud-download-fill',
+                        icon='download',
                         style='secondary',
                         attributes={'id': 'labels',
                                     'title': "Download the labels for your selected assessment year and target class as a GeoJSON."})
-    
-    # Button to download the training data (i.e. the sampled pixel values) from the current assessment year
-    samples_button = Button(name='samples',
-                        display_text=f"Download Training Data",
-                        icon='braces',
-                        style='secondary',
-                        attributes={'id': 'samples',
-                                    'title': "Download the training data (i.e. sampled pixel values) used to train the model for the selected assessment year."})
-    
-    # Button to delete the labels of the selected class, or any training samples that have been uploaded
-    delete_button = Button(name='delete',
-                        display_text=f"Delete Labels",
-                        icon='trash-fill',
-                        style='danger',
-                        attributes={'form': 'label-form',
-                                    'title': "Delete all labels for your selected assessment year and target class."},
-                        submit=True)
-    
+
     # Button to save the current drawn or uploaded labels or training samples
     save_button = Button(name='save',
-                        display_text=f"Save/Upload",
-                        icon='chevron-right',
+                        display_text=f"Save/Upload Labels",
+                        icon='floppy',
                         style='success',
                         attributes={'form': 'label-form',
                                     'title': "Save or upload your labels for your selected assessment year and target class."},
@@ -1047,8 +1029,8 @@ def labelling(request, app_workspace, user_workspace):
 
     # Button to move to the next page
     next_button = Button(name='next',
-                        display_text="Go To Next Step",
-                        icon='chevron-double-right',
+                        display_text="Next Step",
+                        icon='chevron-right',
                         style='primary',
                         attributes={'form': 'next-form',
                                     'title': "Go to the 'Mapping' page, provided ecosystem and background labels have been created for all assessment years."},
@@ -1061,35 +1043,39 @@ def labelling(request, app_workspace, user_workspace):
             'min_input': min_input,
             'max_input': max_input,
             'n_labels': n_labels,
-            'n_samples': n_samples,
             'load_button': load_button,
+            'delete_button': delete_button,
             'points_button': points_button,
             'labels_button': labels_button,
-            'samples_button': samples_button,
-            'delete_button': delete_button,
             'save_button': save_button,
             'next_button': next_button}
 
     return App.render(request, 'labelling.html', context)
 
-@controller(name='classification', user_workspace=True)
-def classification(request, user_workspace):
+@controller(name='classification', user_workspace=True, app_workspace=True)
+def classification(request, app_workspace, user_workspace):
     """
     Controller for the ecosystem classification results page.
     """
 
-    # Initialise the default year and layer
-    year = None
-    layer = 'visible'
+    # Initialise the default year, layer choice and sample creation choice
+    year = layer = samples = window = None
+
+    # Initialise the samples placeholder
+    samples_placeholder = "Choose how to generate samples"
 
     # Initialise the error messages
-    year_error = ''
+    year_error = ""
+    samples_error = ""
 
-    # Initialise the view of the map and the overlay GeoJSON
+    # Initialise the map layers, year and layer/sample options
     map_layers = []
-
-    # Initialise the year
     year_options = []
+    layer_options = []
+    samples_options = []
+
+    # Initialise the map view
+    initial_view = MVView(projection='EPSG:4326', center=[0, 0], zoom=2, maxZoom=18, minZoom=2)
 
     # Make sure to catch any errors to keep the tool running
     try:
@@ -1108,12 +1094,12 @@ def classification(request, user_workspace):
         if user_dict and roi:
             
             # Check that the ecosystem and background labels or training samples exist
-            missing_years = []
+            labelled_years = []
             user_files = os.listdir(user_workspace.path)
             for y in user_dict['years']:
-                if not ((f'ecosystem_labels_{y}.geojson' in user_files and f'background_labels_{y}.geojson' in user_files) or f'samples_{y}.geojson' in user_files):
-                    missing_years.append(str(y))
-            if len(missing_years) > 0:
+                if f'ecosystem_labels_{y}.geojson' in user_files and f'background_labels_{y}.geojson' in user_files:
+                    labelled_years.append(str(y))
+            if len(labelled_years) == 0:
                 raise KeyError(f"Please complete the 'Labelling' page before attempting mapping")
 
             # Create the layer options based on the selected assessment years
@@ -1130,6 +1116,24 @@ def classification(request, user_workspace):
 
         else:
             raise OSError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
+
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        spacing = settings_dict.get('spacing', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or spacing is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Centre the map view on the RoI
+        initial_view = MVView(projection='EPSG:4326', extent=calculate_extent(roi), maxZoom=18, minZoom=2)
     
         # Add the RoI to the map
         roi_layer = MVLayer(source='GeoJSON',
@@ -1145,18 +1149,111 @@ def classification(request, user_workspace):
             # Get the layer and year choices
             layer = request.POST.get('layer', None)
             year = request.POST.get('year', None)
+            samples = request.POST.get('samples', None)
+
+            # If a year is chosen
+            if year:
+
+                # Add time-dependent layer options
+                layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(year) >= LAYERS[layer_id]['start'] and int(year) <= LAYERS[layer_id]['end']]
+
+                # Add an option to generate new samples for this year
+                samples_options.append((f"Generate new samples for {year}", year))
+
+                # Add options to reuse samples from other years where they exist
+                samples_options.extend([(f"Re-use samples from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
+
+                # If samples exist for this year, return how many there are
+                if f'samples_{year}.geojson' in user_files:
+
+                    # Calculate total number of samples
+                    n_samples = len(get_user_input(user_workspace.path, 'samples', year)['features'])
+
+                    # Display the number of samples as the placeholder
+                    samples_placeholder = f"{n_samples} samples generated for {year}"
+
+                # Otherwise, if samples are being reused
+                elif user_dict.get(str(year), None):
+
+                    # Find which year samples are being reused from
+                    reused_year = user_dict[str(year)].get('samples', None)
+
+                    # Check that the samples exist
+                    if reused_year:
+                        if f'samples_{reused_year}.geojson' in user_files:
+
+                            # Calculate total number of samples
+                            n_samples = len(get_user_input(user_workspace.path, 'samples', year)['features'])
+        
+                            # Display the number of samples as the placeholder
+                            samples_placeholder = f"{n_samples} samples reused for {year}"
+
+            # If training/validation samples should be generated
+            if 'generate' in request.POST:
+
+                # Check that a year was chosen
+                if year:
+
+                    # Check that the sample generation choice was made
+                    if samples:
+
+                        # If new samples should be generated
+                        if samples == year:
+
+                            # Read in ecosystem and background labels
+                            if f'ecosystem_labels_{year}.geojson' in user_files and f'background_labels_{year}.geojson' in user_files:
+
+                                # Read in the ecosystem and background labels
+                                ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
+                                background = get_user_input(user_workspace.path, 'background', year)
+
+                                # Get the window for this year
+                                try:
+                                    window = user_dict[str(year)]['window']
+                                except:
+                                    raise ValueError("Please display some optical satellite data (e.g. visible bands or spectral indices) to calculate the optimal assessment window")   
+
+                                # Get the samples as a FeatureCollection
+                                samples_collection = get_samples_collection(year, roi, ecosystem, background, window, scale, spacing, reduce)
+
+                                # Persist samples as a GeoJSON
+
+                                # Point to the samples GeoJSON in the user input
+
+                            else:
+                                samples_error = f"Please create labels for {year} to generate new samples"
+
+                        # If samples should be reused from another year
+                        elif samples != year:
+
+                            # Read in the samples for that year
+                            reused_samples = get_user_input(user_workspace.path, 'samples', samples)
+
+                            # Check that the training data source is consistent
+                            composite_bands = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
+                            samples_bands = reused_samples['features'][0]['properties'].keys()
+                            if (int(year) >= 2017 and not any([band in samples_bands for band in composite_bands])) or (int(year) < 2017 and any([band in samples_bands for band in composite_bands])):
+
+                                # Point to the samples GeoJSON in the user input
+                                if user_dict.get(str(year), None) is None:
+                                    user_dict[str(year)] = {}
+                                user_dict[str(year)]['samples'] = str(year)
+                                add_user_input(user_workspace.path, user_dict, 'input')
+
+                            else:
+                                samples_error = "Samples generated for a year between 1982-2016 or 2017-2025 can only be reused within that same period"
+                    else:
+                        samples_error = "Please choose how the training/validation samples should be generated for this assessment year"
+                else:
+                    year_error = "Please choose an assessment year"
+
+                # Raise errors
+                if year_error or samples_error:
+                    raise ValueError("Please fix errors")
 
     # Raise any errors
     except Exception as e:
         messages.error(request, f"Error: '{type(e).__name__}: {e}'")
-
-    # Centre the initial view of the map on the RoI if it exists
-    if roi:
-        initial_view = MVView(projection='EPSG:4326', extent=calculate_extent(roi), maxZoom=18, minZoom=2)
-
-    # Otherwise, centre on RBG Kew
-    else:
-        initial_view = MVView(projection='EPSG:4326', center=[-0.295, 51.478], zoom=15, maxZoom=18, minZoom=2)
 
     # Map view for displaying the classification results and overlays
     map_view = MapView(height='100%',
@@ -1177,18 +1274,29 @@ def classification(request, user_workspace):
                             select2_options={'placeholder': 'Select a year'},
                             attributes={'id': 'year',
                                     'form': 'overlay-form'})
+            
+    # Select options for sample creation
+    samples_input = SelectInput(name='samples',
+                                display_text="",
+                                options=samples_options,
+                                initial=None,
+                                error=samples_error,
+                                select2_options={'placeholder': samples_placeholder},
+                                attributes={'id': 'samples'})
 
-    # Add some other layer options
-    if year:
-        layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(year) >= LAYERS[layer_id]['start'] and int(year) <= LAYERS[layer_id]['end']]
-    else:
-        layer_options = []
+    # Button for generating/re-using training and validation samples
+    generate_button = Button(name='generate',
+                            display_text="Generate/Reuse Samples",
+                            icon='database',
+                            style='secondary',
+                            attributes={'id': 'generate'})
     
     # Select options for the remote-sensing layer to be shown on the map
     layer_input = SelectInput(name='layer',
                             display_text="",
                             options=layer_options,
                             initial=layer,
+                            select2_options={'placeholder': 'Pick a type of satellite data'},
                             attributes={'id': 'layer',
                                     'form': 'overlay-form'})
     
@@ -1211,52 +1319,54 @@ def classification(request, user_workspace):
     # Button to load the image on the map
     load_button = Button(name='load',
                         display_text="Load Image",
-                        icon='image-fill',
+                        icon='image',
                         style='secondary',
                         attributes={'id': 'load'})
-            
-    # Button to quickly return to the labelling page
-    label_button = Button(name='labelling',
-                        display_text='Edit Labels',
-                        icon='geo-fill',
-                        style='secondary',
-                        attributes={'title': "Return to the 'Labelling' page and make more ecosystem or background labels to try to improve your ecosystem map, if needed."},
-                        href=App.reverse('labelling'))
 
     # Button to classify the RoI and display the result on the map
     classify_button = Button(name='classify',
-                        display_text=f"Classify Ecosystem",
-                        icon='gear-wide-connected',
-                        style='success',
-                        attributes={'id': 'classify',
-                                    'title': "Train a machine learning model in Google Earth Engine based upon your labelling and use it to map your chosen ecosystem within the selected assessment period."})
-    
+                            display_text=f"Classify Ecosystem",
+                            icon='gear-wide-connected',
+                            style='success',
+                            attributes={'id': 'classify',
+                                        'title': "Train a machine learning model in Google Earth Engine based upon your labelling and use it to map your chosen ecosystem within the selected assessment period."})
+
     # Button to display the validation metrics for the classification
     metrics_button = Button(name='metrics',
-                        display_text="Show Accuracy",
-                        icon='bar-chart-line-fill',
-                        style='warning',
-                        attributes={'id': 'metrics',
+                            display_text="Show Accuracy",
+                            icon='percent',
+                            style='secondary',
+                            attributes={'id': 'metrics',
                                     'title': "Calculate various performance metrics (such as 'accuracy') based upon your labelling. Metrics are shown separately for the labels which were used to train the model, and those that were reserved solely for validation."})
+
+    # Button to quickly return to the labelling page
+    label_button = Button(name='labelling',
+                        display_text='Edit Labels',
+                        icon='geo',
+                        style='secondary',
+                        attributes={'title': "Return to the 'Labelling' page and make more ecosystem or background labels to try to improve your ecosystem map, if needed."},
+                        href=App.reverse('labelling'))
     
     # Button to export the classification
     export_button = Button(name='export',
-                        display_text="Export/Download Map",
-                        icon='cloud-upload-fill',
+                        display_text="Export Map",
+                        icon='upload',
                         style='primary',
                         attributes={'id': 'export',
                                     'title': "Export your ecosystem map to Google Cloud Storage. Click again to check the status of the export task, and once finished, download it to your own computer."})
 
-    context = {'year_input': year_input,
+    context = {'map_view': map_view,
+            'year_input': year_input,
+            'samples_input': samples_input,
+            'generate_button': generate_button,
             'layer_input': layer_input,
             'min_input': min_input,
             'max_input': max_input,
             'load_button': load_button,
-            'label_button': label_button,
             'classify_button': classify_button,
             'metrics_button': metrics_button,
-            'export_button': export_button,
-            'map_view': map_view}
+            'label_button': label_button,
+            'export_button': export_button}
 
     return App.render(request, 'classification.html', context)
 
