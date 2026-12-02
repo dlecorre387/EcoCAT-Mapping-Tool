@@ -1112,6 +1112,7 @@ def mapping(request, app_workspace, user_workspace):
             # Set the default year if only one year chosen
             if len(year_options) == 1:
                 year = user_dict['years'][0]
+                samples_options.append((f"Generate new samples for {year}", year))
 
             # Reset the selected year and class
             if user_dict.get('selection', None) is not None:
@@ -1161,11 +1162,14 @@ def mapping(request, app_workspace, user_workspace):
                 # Add time-dependent layer options
                 layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(year) >= LAYERS[layer_id]['start'] and int(year) <= LAYERS[layer_id]['end']]
 
-                # Add an option to generate new samples for this year
-                samples_options.append((f"Generate new samples for {year}", year))
+                # If the year isn't automatically populated
+                if len(year_options) > 1:
 
-                # Add options to reuse samples from other years where they exist
-                samples_options.extend([(f"Re-use samples from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
+                    # Add an option to generate new samples for this year
+                    samples_options.append((f"Generate new samples for {year}", year))
+
+                    # Add options to reuse samples from other years where they exist
+                    samples_options.extend([(f"Re-use samples from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
 
                 # If samples exist for this year, return how many there are
                 if f'samples_{year}.geojson' in user_files:
@@ -1881,7 +1885,7 @@ def get_roi(request):
 
     return JsonResponse(response_data)
 
-@controller(url='labelling/get-labels/', user_workspace=True, app_workspace=True)
+@controller(url='labelling/get-labels/', app_workspace=True, user_workspace=True)
 def get_labels(request, app_workspace, user_workspace):
     """
     Controller to download the labels as a GeoJSON.
@@ -1929,10 +1933,10 @@ def get_labels(request, app_workspace, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='labelling/get-labelling-image/', user_workspace=True)
-def get_labelling_image(request, user_workspace):
+@controller(url='labelling/get-labelling-image/', app_workspace=True, user_workspace=True)
+def get_labelling_image(request, app_workspace, user_workspace):
     """
-    Controller to handle image collection requests in the labelling page.
+    Controller to handle image requests in the 'Labelling' page.
     """
 
     # Initialize the response data
@@ -1964,8 +1968,48 @@ def get_labelling_image(request, user_workspace):
         elif (min_val is not None and min_val != '') or (max_val is not None and max_val != ''):
             raise ValueError("Please provide a minimum AND a maximum pixel value to clip the data")
             
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
+
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
+
+        # Record the window for collecting images for each assessment year
+        if user_dict.get(str(year), None) is None:
+            user_dict[str(year)] = {}
+        
+        # Get the window for the assessment year
+        window = user_dict[str(year)].get('window', None)
+
         # Get the tile URL
-        url, min_val, max_val, warning = get_image_url(user_workspace=user_workspace, year=year, layer=layer, min_val=min_val, max_val=max_val, tile_scale=4)
+        url, new_window, min_val, max_val, warning = get_image_url(roi=roi, 
+                                                                year=year, 
+                                                                layer=layer,
+                                                                scale=scale,
+                                                                window=window, 
+                                                                min_val=min_val, 
+                                                                max_val=max_val,
+                                                                reduce=reduce,
+                                                                tile_scale=4)
+
+        # Save the window
+        if window is None:
+            user_dict[str(year)]['window'] = new_window
+            add_user_input(user_workspace.path, user_dict, 'input')
 
         # Check if there was sufficient data for the chosen assessment year
         if warning:
@@ -1980,43 +2024,10 @@ def get_labelling_image(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='labelling/get-samples/', user_workspace=True)
-def get_samples(request, user_workspace):
-    """
-    Controller to download the sampled pixel values as a GeoJSON.
-    """
-
-    # Initialize the response data
-    response_data = {'success': False}
-    
-    # Check for a POST request
-    if request.method != 'POST':
-        return HttpResponseNotAllowed(['POST'])
-
-    try:
-
-        # Try to get the year from the user
-        year = request.POST.get('year', None)
-
-        if year is None or year == '':
-            raise ValueError("Please select a year from the drop-down menu to display the correct image for that assessment period")
-
-        # Get the sampled pixel values
-        samples = get_samples_collection(user_workspace=user_workspace, year=year, tile_scale=4)
-
-        # Update the response data
-        response_data.update({'success': True, 'samples': samples})
-
-    # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
-
-    return JsonResponse(response_data)
-
 @controller(url='mapping/get-classification', user_workspace=True)
 def get_classification(request, user_workspace):
     """
-    Controller to handle classification collection requests.
+    Controller to handle classification requests in the 'Mapping' page.
     """
 
     # Initialize the response data
@@ -2047,10 +2058,10 @@ def get_classification(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='mapping/get-classification-image/', user_workspace=True)
-def get_classification_image(request, user_workspace):
+@controller(url='mapping/get-classification-image/', app_workspace=True, user_workspace=True)
+def get_classification_image(request, app_workspace, user_workspace):
     """
-    Controller to handle image collection requests in the classification page.
+    Controller to handle image requests in the 'Mapping' page.
     """
 
     # Initialize the response data
@@ -2082,8 +2093,48 @@ def get_classification_image(request, user_workspace):
         elif (min_val is not None and min_val != '') or (max_val is not None and max_val != ''):
             raise ValueError("Please provide a minimum AND a maximum pixel value to clip the data")
         
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
+
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
+
+        # Record the window for collecting images for each assessment year
+        if user_dict.get(str(year), None) is None:
+            user_dict[str(year)] = {}
+        
+        # Get the window for the assessment year
+        window = user_dict[str(year)].get('window', None)
+
         # Get the tile URL
-        url, min_val, max_val, warning = get_image_url(user_workspace=user_workspace, year=year, layer=layer, min_val=min_val, max_val=max_val, tile_scale=4)
+        url, new_window, min_val, max_val, warning = get_image_url(roi=roi, 
+                                                                year=year, 
+                                                                layer=layer,
+                                                                scale=scale,
+                                                                window=window, 
+                                                                min_val=min_val, 
+                                                                max_val=max_val,
+                                                                reduce=reduce,
+                                                                tile_scale=4)
+
+        # Save the window
+        if window is None:
+            user_dict[str(year)]['window'] = new_window
+            add_user_input(user_workspace.path, user_dict, 'input')
 
         # Check if there was sufficient data for the chosen assessment year
         if warning:

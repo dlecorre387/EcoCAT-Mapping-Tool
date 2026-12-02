@@ -113,32 +113,16 @@ def image_to_map_id(image_name: str, vis_params: ee.Dictionary) -> str:
 
     return tile_url
 
-def get_image_url(user_workspace: str, year: str, layer: str, tile_scale: int = 1, min_val: Optional[str] = None, max_val: Optional[str] = None, max_window: int = 5) -> Tuple[str, str, str, Optional[str]]:
+def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, window: Optional[int] = None, min_val: Optional[str] = None, max_val: Optional[str] = None, tile_scale: int = 1, max_window: int = 5) -> Tuple[str, str, str, Optional[str]]:
     """
     Get a URL for a GEE image asset.
     """
 
-    # Get the user input as a dictionary if it exists
-    user_dict = get_user_input(user_workspace.path, 'input')
-
-    # Record the window for collecting images for each assessment year
-    if user_dict.get(str(year), None) is None:
-        user_dict[str(year)] = {}
-    
-    # Get the window for the assessment year
-    window = user_dict[str(year)].get('window', None)
-
     # Initialise the warning shown to the user if a non-zero window is used
     warning = None
 
-    # Get the scale of the mapping and the model name (for DI calculation)
-    scale = user_dict['scale']
-
-    # Get the RoI as a GeoJSON if it exists
-    roi_geom = get_user_input(user_workspace.path, 'roi')
-
     # Convert the list of geometries to a FeatureCollection and get the bounding box
-    roi_collection = ee.FeatureCollection(roi_geom)
+    roi_collection = ee.FeatureCollection(roi)
     roi_geom = roi_collection.geometry().bounds()
 
     # Initialise the visualisation parameters
@@ -441,7 +425,7 @@ def get_image_url(user_workspace: str, year: str, layer: str, tile_scale: int = 
     else:
 
         # Get the min/max values of the layer
-        min_max = image.reduceRegion(geometry=roi_geom, reducer=ee.Reducer.minMax(), maxPixels=1e13, tileScale=tile_scale, scale=10*scale)
+        min_max = image.reduceRegion(geometry=roi_geom, reducer=ee.Reducer.minMax(), maxPixels=1e13, tileScale=tile_scale, scale=reduce * scale)
         min_max = ee.Dictionary(min_max).values().getInfo()
 
         # Check that there an error has not occurred
@@ -462,7 +446,7 @@ def get_image_url(user_workspace: str, year: str, layer: str, tile_scale: int = 
     # Get the URL for the resulting image
     url = image_to_map_id(image, vis_params=vis_params)
 
-    return url, min_str, max_str, warning
+    return url, window, min_str, max_str, warning
 
 def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: dict, window: int, scale: int, spacing: int, reduce: int, tile_scale: int, n_folds: int = 3, seed: int = 42) -> str:
 
