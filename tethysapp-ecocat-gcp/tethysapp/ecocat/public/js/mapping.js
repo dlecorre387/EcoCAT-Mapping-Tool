@@ -191,8 +191,8 @@ var MAPPING = (function() {
                 // Clear the map
                 clear_vis_layer();
 
-                // Update the layer
-                update_vis_map();
+                // // Update the layer
+                // update_vis_map();
 
             };
         };
