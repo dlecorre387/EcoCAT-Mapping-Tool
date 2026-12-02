@@ -38,7 +38,7 @@
   {% url tethys_app|url:'home' as home_url %}
   {% url tethys_app|url:'input' as input_url %}
   {% url tethys_app|url:'labelling' as labelling_url %}
-  {% url tethys_app|url:'classification' as classification_url %}
+  {% url tethys_app|url:'mapping' as mapping_url %}
   {% url tethys_app|url:'help' as help_url %}
   {% url tethys_app|url:'settings' as settings_url %}
   <div class="header-button glyphicon-button">
@@ -51,7 +51,7 @@
     <a style="font-size: 1.0rem;" href="{{ labelling_url }}" title="Label your ecosystem and its surroundings within satellite data"><i class="bi bi-2-circle"></i> Labelling</a>
   </div>
   <div class="header-button glyphicon-button">
-    <a style="font-size: 1.0rem;" href="{{ classification_url }}" title="Map your ecosystem through time by training machine learning models"><i class="bi bi-3-circle"></i> Mapping</a>
+    <a style="font-size: 1.0rem;" href="{{ mapping_url }}" title="Map your ecosystem through time by training machine learning models"><i class="bi bi-3-circle"></i> Mapping</a>
   </div>
   <div class="header-button glyphicon-button">
     <a style="font-size: 1.0rem;" href="{{ help_url }}" title="Find useful information on how the tool works"><i class="bi bi-question-circle"></i> Help</a>

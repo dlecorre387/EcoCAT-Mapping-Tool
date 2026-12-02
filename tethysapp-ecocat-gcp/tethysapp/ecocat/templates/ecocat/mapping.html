@@ -20,7 +20,7 @@
   </ol>
   {% gizmo layer_input %}
   <p><b>(Optional)</b> Change the contrast:</p>
-  <div style="width: 230px; margin-left: 20px; margin-bottom: 1rem;">
+  <div style="width: 230px; margin-left: 20px; margin-bottom: 0.5rem;">
     {% gizmo min_input %}
     {% gizmo max_input %}
   </div>
@@ -92,5 +92,5 @@
 
 {% block scripts %}
   {{ block.super }}
-  <script src="{% static tethys_app|public:'js/classification.js' %}" type="text/javascript"></script>
+  <script src="{% static tethys_app|public:'js/mapping.js' %}" type="text/javascript"></script>
 {% endblock %}

@@ -20,10 +20,12 @@
     <p>By default, the EcoCAT Mapping Tool assumes that all geo-referenced vector data is in a WGS84 geographic Coordinate Reference System (CRS). However, if you are uploading 
         data that is frequently in a different CRS, or if you want to download data from the tool in that same CRS, you can do so by specifying the EPSG code (e.g. 4326 for 
         geographic WGS84) for your projection below.</p>
-    <p>Input CRS:</p>
-    {% gizmo incrs_input %}
-    <p>Output CRS:</p>
-    {% gizmo outcrs_input %}
+    <div style="width: 30%; margin-left: 20px; margin-bottom: 1rem;">
+        Input CRS:
+        {% gizmo incrs_input %}
+        Output CRS:
+        {% gizmo outcrs_input %}
+    </div>
 
     <ul>
         <li>Output File Format</li>

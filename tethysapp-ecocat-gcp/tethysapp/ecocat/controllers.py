@@ -25,11 +25,11 @@ def home(request):
 
     # Button to move onto the next page
     next_button = Button(name='next',
-                        display_text="Go To First Step",
-                        icon='chevron-double-right',
+                        display_text="First Step",
+                        icon='chevron-right',
                         style='primary',
                         attributes={'form': 'next-form',
-                                    'title': "Go to the first step ('User Input')"},
+                                    'title': "Go to the 'User Input' page to define your Region of Interest (RoI) and assessment years"},
                         submit=True)
 
     context = {'next_button': next_button}
@@ -376,8 +376,10 @@ def input(request, app_workspace, user_workspace):
                         controls=['ZoomSlider', 'FullScreen'],
                         draw=drawing_options,
                         view=initial_view,
-                        basemap=[{'OpenStreetMap': {'control_label': 'Default'}},
-                                {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}],
+                        basemap=[
+                            {'OpenStreetMap': {'control_label': 'Default'}},
+                            # {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
+                            ],
                         legend=True)
     
     # Select options for the GEE asset to use as a RoI
@@ -825,8 +827,8 @@ def labelling(request, app_workspace, user_workspace):
                     user_dict.pop('selection')
                     add_user_input(user_workspace.path, user_dict, 'input')
 
-                # Otherwise, redirect to the 'Classification' page
-                return App.redirect(App.reverse('classification'))
+                # Otherwise, redirect to the 'Mapping' page
+                return App.redirect(App.reverse('mapping'))
 
             # Reset the default values
             default_year = year
@@ -905,8 +907,10 @@ def labelling(request, app_workspace, user_workspace):
                     layers=map_layers,
                     draw=drawing_options,
                     controls=['ZoomSlider', 'FullScreen'],
-                    basemap=[{'OpenStreetMap': {'control_label': 'Default'}},
-                            {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}],
+                    basemap=[
+                        {'OpenStreetMap': {'control_label': 'Default'}},
+                        # {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
+                        ],
                     legend=True,
                     attributes={'id': 'map_view'})
     
@@ -1052,17 +1056,17 @@ def labelling(request, app_workspace, user_workspace):
 
     return App.render(request, 'labelling.html', context)
 
-@controller(name='classification', user_workspace=True, app_workspace=True)
-def classification(request, app_workspace, user_workspace):
+@controller(name='mapping', user_workspace=True, app_workspace=True)
+def mapping(request, app_workspace, user_workspace):
     """
-    Controller for the ecosystem classification results page.
+    Controller for the 'Mapping' page.
     """
 
     # Initialise the default year, layer choice and sample creation choice
     year = layer = samples = window = None
 
     # Initialise the samples placeholder
-    samples_placeholder = "Choose how to generate samples"
+    samples_placeholder = "Select a method"
 
     # Initialise the error messages
     year_error = ""
@@ -1260,8 +1264,10 @@ def classification(request, app_workspace, user_workspace):
                     width='100%',
                     layers=map_layers,
                     controls=['ZoomSlider', 'FullScreen'],
-                    basemap=[{'OpenStreetMap': {'control_label': 'Default'}},
-                            {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}],
+                    basemap=[
+                        {'OpenStreetMap': {'control_label': 'Default'}},
+                        # {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
+                        ],
                     view=initial_view,
                     legend=True)
     
@@ -1286,10 +1292,11 @@ def classification(request, app_workspace, user_workspace):
 
     # Button for generating/re-using training and validation samples
     generate_button = Button(name='generate',
-                            display_text="Generate/Reuse Samples",
+                            display_text="Generate Samples",
                             icon='database',
                             style='secondary',
-                            attributes={'id': 'generate'})
+                            attributes={'id': 'generate'},
+                            submit=True)
     
     # Select options for the remote-sensing layer to be shown on the map
     layer_input = SelectInput(name='layer',
@@ -1368,7 +1375,7 @@ def classification(request, app_workspace, user_workspace):
             'label_button': label_button,
             'export_button': export_button}
 
-    return App.render(request, 'classification.html', context)
+    return App.render(request, 'mapping.html', context)
 
 @controller(name='occurrences', user_workspace=True)
 def occurrences(request, user_workspace):
@@ -1587,7 +1594,7 @@ def occurrences(request, user_workspace):
 @controller(name='settings', app_workspace=True, user_workspace=True)
 def settings(request, app_workspace, user_workspace):
     """
-    Controller for the settings page.
+    Controller for the 'Settings' page.
     """
 
     # Initialise the default values for each input field
@@ -2006,7 +2013,7 @@ def get_samples(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='classification/get-classification', user_workspace=True)
+@controller(url='mapping/get-classification', user_workspace=True)
 def get_classification(request, user_workspace):
     """
     Controller to handle classification collection requests.
@@ -2040,7 +2047,7 @@ def get_classification(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='classification/get-classification-image/', user_workspace=True)
+@controller(url='mapping/get-classification-image/', user_workspace=True)
 def get_classification_image(request, user_workspace):
     """
     Controller to handle image collection requests in the classification page.
@@ -2091,7 +2098,7 @@ def get_classification_image(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='classification/get-metrics/', user_workspace=True)
+@controller(url='mapping/get-metrics/', user_workspace=True)
 def get_metrics(request, user_workspace):
     """
     Controller to display the metrics in the classification page.
@@ -2125,7 +2132,7 @@ def get_metrics(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='classification/get-download/', user_workspace=True)
+@controller(url='mapping/get-download/', user_workspace=True)
 def get_download(request, user_workspace):
     """
     Controller to get the download file path to the classification.

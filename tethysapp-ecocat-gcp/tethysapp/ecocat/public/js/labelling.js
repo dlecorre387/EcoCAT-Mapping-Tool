@@ -22,7 +22,7 @@ var LABELLING = (function() {
     *************************************************************************/
     
     // Dataset select methods
-    var bind_controls, download_labels, download_samples, collect_data;
+    var bind_controls, download_labels, collect_data;
 
     // Map methods
     var update_vis_map, update_vis_layer, create_vis_layer, clear_vis_map, geojsonify;
@@ -166,21 +166,6 @@ var LABELLING = (function() {
 
         });
 
-        // If the button for generating the training samples is clicked
-        $('#samples').on('click', function() {
-
-            // Check that the year has been provided
-            if (m_year !== ''){
-                
-                // Download the training data
-                download_samples();
-
-            } else {
-                alert("Please select a year before downloading the training data for this year")
-            };
-
-        });
-
         // If the form is submitted
         window.onload = function() {
 
@@ -190,8 +175,8 @@ var LABELLING = (function() {
                 // Clear the map
                 clear_vis_map();
 
-                // Update the map
-                update_vis_map();
+                // // Update the map
+                // update_vis_map();
 
             };
 
@@ -225,9 +210,6 @@ var LABELLING = (function() {
         $('#labels').on('click', function() {
             xhr.abort();
         });
-        $('#samples').on('click', function() {
-            xhr.abort();
-        });
         window.onload = function() {
             xhr.abort();
         };
@@ -255,84 +237,6 @@ var LABELLING = (function() {
                 var downloadAnchorNode = document.createElement('a');
                 downloadAnchorNode.setAttribute("href",     dataStr);
                 downloadAnchorNode.setAttribute("download", `${m_class_name}_labels_${m_year}.geojson`);
-                document.body.appendChild(downloadAnchorNode); // required for firefox
-                downloadAnchorNode.click();
-                downloadAnchorNode.remove();
-            
-            // Otherwise, show an error message
-            } else {
-            
-                console.log(response.error)
-            
-                // Otherwise, show an error message
-                alert(response.error);
-            
-            };
-
-            // Remove the loading icon
-            $('#down-loader').removeClass('show');
-
-        });
-
-    };
-
-    // Retrieve and download the training data for a given year
-    download_samples = function() {
-
-        // Show the loading icon
-        $('#down-loader').addClass('show');
-
-        // Make the AJAX call
-        let xhr = $.ajax({
-            type: 'POST',
-            url: 'get-samples/',
-            dataType: 'json',
-            data: {year: m_year}
-        });
-
-        // Abort the AJAX call if another button is clicked
-        $('#load').on('click', function() {
-            xhr.abort();
-        });
-        $('#year').on('change', function() {
-            xhr.abort();
-        });
-        $('#class').on('change', function() {
-            xhr.abort();
-        });
-        $('#labels').on('click', function() {
-            xhr.abort();
-        });
-        $('#samples').on('click', function() {
-            xhr.abort();
-        });
-        window.onload = function() {
-            xhr.abort();
-        };
-        window.onbeforeunload = function() {
-            xhr.abort();
-        };
-
-        // Check if the AJAX request was aborted
-        xhr.fail(function(jqXHR, textStatus) {
-            alert("Please try to wait for the tool to finish loading before clicking other buttons");
-            $('#down-loader').removeClass('show');
-        });
-
-        // Check the resonse from the AJAX call
-        xhr.done(function(response) {
-
-            // If the response was successful
-            if (response.success) {
-
-                // Log the response to the console
-                console.log(response.samples);
-
-                // Download the output
-                var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(response.samples));
-                var downloadAnchorNode = document.createElement('a');
-                downloadAnchorNode.setAttribute("href",     dataStr);
-                downloadAnchorNode.setAttribute("download", `samples_${m_year}.geojson`);
                 document.body.appendChild(downloadAnchorNode); // required for firefox
                 downloadAnchorNode.click();
                 downloadAnchorNode.remove();
@@ -398,9 +302,6 @@ var LABELLING = (function() {
             xhr.abort();
         });
         $('#labels').on('click', function() {
-            xhr.abort();
-        });
-        $('#samples').on('click', function() {
             xhr.abort();
         });
         window.onload = function() {
@@ -485,10 +386,121 @@ var LABELLING = (function() {
     // Create the data layer on the map
     create_vis_layer = function(url) {
 
+        // Define the legend title and attribution based on the data source
+        var legend_title; credit;
+        if (m_layer === 'visible') {
+            legend_title = "Visible Image";
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'count') {
+            legend_title = 'Coverage';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'di') {
+            legend_title = 'Dissimilarity Index';
+            if (m_year >= 2017){
+                credit = 'The AlphaEarth Foundations Satellite Embedding <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL" target="_blank">dataset</a> is produced by Google and Google DeepMind'
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>). FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            };
+        } else if (m_layer === 'di-ecosystem') {
+            legend_title = 'Dis. (ecosystem)';
+            if (m_year >= 2017){
+                credit = 'The AlphaEarth Foundations Satellite Embedding <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL" target="_blank">dataset</a> is produced by Google and Google DeepMind'
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>). FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            };
+        } else if (m_layer === 'di-background') {
+            legend_title = 'Dis. (background)';
+            if (m_year >= 2017){
+                credit = 'The AlphaEarth Foundations Satellite Embedding <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL" target="_blank">dataset</a> is produced by Google and Google DeepMind'
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>). FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            };
+        } else if (m_layer === 'ndvi') {
+            legend_title = 'Vegetation Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'evi') {
+            legend_title = 'Enhanced Veg. Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'savi') {
+            legend_title = 'Soil-Adj. Veg. Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'ndmi') {
+            legend_title = 'Moisture Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'ndwi') {
+            legend_title = 'Water Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'ndbi') {
+            legend_title = 'Urban Index';
+            if (m_year >= 2017){
+                credit = `Contains modified Copernicus Sentinel data for ${m_year} (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)`
+            } else if (m_year < 2017) {
+                credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>)'
+            };
+        } else if (m_layer === 'lai') {
+            credit = 'NASA LP DAAC (<a href="https://doi.org/10.5067/MODIS/MCD15A3H.061" target="_blank">Myneni et al., 2021</a>)'
+            legend_title = 'Leaf Area Index';
+        } else if (m_layer === 'npp') {
+            credit = 'NASA LP DAAC (<a href="https://doi.org/10.5067/MODIS/MOD17A3HGF.061" target="_blank">Running & Zhao, 2021a</a>; <a href="https://doi.org/10.5067/MODIS/MYD17A3HGF.061" target="_blank">Running & Zhao, 2021b</a>)'
+            legend_title = 'Net. Primary Prod.';
+        } else if (m_layer === 'dem') {
+            credit = 'FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            legend_title = 'Elevation';
+        } else if (m_layer === 'slope') {
+            credit = 'FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            legend_title = 'Slope';
+        } else if (m_layer === 'chm') {
+            credit = '<a href="https://doi.org/10.1016/j.rse.2020.112165" target="_blank">Potapov et al., 2020</a>'
+            legend_title = 'Canopy Height';
+        } else if (m_layer === 'hansen') {
+            credit = 'Hansen/UMD/Google/USGS/NASA (<a href="https://doi.org/10.1126/science.1244693" target="_blank">Hansen et al., 2013</a>)'
+            legend_title = 'Forest Loss';
+        } else if (m_layer === 'forty') {
+            credit = 'Google (<a href="https://doi.org/10.1038/s41597-026-08299-5" target="_blank">Neumann et al., 2026</a>)'
+            legend_title = 'Forest Typology';
+        } else if (m_layer === 'gmw') {
+            credit = 'Global Mangrove Watch (<a href="https://doi.org/10.3390/rs14153657" target="_blank">Bunting et al., 2022</a>)'
+            legend_title = 'Mangrove Cover';
+        } else if (m_layer === 'ecoregions') {
+            credit = 'RESOLVE Biodiversity and Wildlife Solutions (<a href="https://doi.org/10.1093/biosci/bix014" target="_blank">Dinerstein et al., 2017</a>)'
+            legend_title = 'Ecoregions';
+        } else if (m_layer === 'wdpa') {
+            credit = 'UNEP-WCMC & IUCN, Protected Planet: WDPA (available at <a href="https://www.protectedplanet.net/" target="_blank">www.protectedplanet.net</a>)'
+            legend_title = 'Protected Areas';
+        };
+
         // Create the tile source
         let source = new ol.source.XYZ({
             url: url,
-            attributions: '<a href="https://earthengine.google.com" target="_">Google Earth Engine</a>'
+            attributions: credit
         });
 
         // Show a loading icon in the corner of the map to show if tiles are still loading
@@ -512,49 +524,7 @@ var LABELLING = (function() {
         m_map.getLayers().insertAt(2, m_vis_layer);
 
         // Set the legend title for the layer
-        if (m_layer === 'visible') {
-            m_vis_layer.tethys_legend_title = "Visible Image";
-        } else if (m_layer === 'count') {
-            m_vis_layer.tethys_legend_title = 'Coverage';
-        } else if (m_layer === 'di') {
-            m_vis_layer.tethys_legend_title = 'Dissimilarity';
-        } else if (m_layer === 'di-ecosystem') {
-            m_vis_layer.tethys_legend_title = 'Dis. (ecosystem)';
-        } else if (m_layer === 'di-background') {
-            m_vis_layer.tethys_legend_title = 'Dis. (background)';
-        } else if (m_layer === 'ndvi') {
-            m_vis_layer.tethys_legend_title = 'NDVI';
-        } else if (m_layer === 'evi') {
-            m_vis_layer.tethys_legend_title = 'EVI';
-        } else if (m_layer === 'savi') {
-            m_vis_layer.tethys_legend_title = 'SAVI';
-        } else if (m_layer === 'ndmi') {
-            m_vis_layer.tethys_legend_title = 'NDMI';
-        } else if (m_layer === 'ndwi') {
-            m_vis_layer.tethys_legend_title = 'NDWI';
-        } else if (m_layer === 'ndbi') {
-            m_vis_layer.tethys_legend_title = 'NDBI';
-        } else if (m_layer === 'lai') {
-            m_vis_layer.tethys_legend_title = 'LAI';
-        } else if (m_layer === 'npp') {
-            m_vis_layer.tethys_legend_title = 'Net. Primary Prod.';
-        } else if (m_layer === 'dem') {
-            m_vis_layer.tethys_legend_title = 'Elevation';
-        } else if (m_layer === 'slope') {
-            m_vis_layer.tethys_legend_title = 'Slope';
-        } else if (m_layer === 'chm') {
-            m_vis_layer.tethys_legend_title = 'Canopy Height';
-        } else if (m_layer === 'hansen') {
-            m_vis_layer.tethys_legend_title = 'Forest Loss';
-        } else if (m_layer === 'forty') {
-            m_vis_layer.tethys_legend_title = 'Forest Typology';
-        } else if (m_layer === 'gmw') {
-            m_vis_layer.tethys_legend_title = 'Mangrove Watch';
-        } else if (m_layer === 'ecoregions') {
-            m_vis_layer.tethys_legend_title = 'Ecoregions';
-        } else if (m_layer === 'wdpa') {
-            m_vis_layer.tethys_legend_title = 'Protected Areas';
-        };
+        m_vis_layer.tethys_legend_title = legend_title;
 
         // Update the legend
         TETHYS_MAP_VIEW.updateLegend();
