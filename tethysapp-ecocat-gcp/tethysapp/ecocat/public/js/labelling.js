@@ -387,7 +387,7 @@ var LABELLING = (function() {
     create_vis_layer = function(url) {
 
         // Define the legend title and attribution based on the data source
-        var legend_title; credit;
+        var legend_title, credit;
         if (m_layer === 'visible') {
             legend_title = "Visible Image";
             if (m_year >= 2017){
