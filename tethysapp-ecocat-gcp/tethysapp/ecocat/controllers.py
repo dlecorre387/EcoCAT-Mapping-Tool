@@ -511,8 +511,9 @@ def labelling(request, app_workspace, user_workspace):
     layer = None
     roi = ''
 
-    # Initialise the year
+    # Initialise the year and layer options
     year_options = []
+    layer_options = []
 
     # Initialise the error messages
     year_error = ""
