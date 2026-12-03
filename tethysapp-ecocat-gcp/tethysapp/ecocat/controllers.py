@@ -1200,8 +1200,7 @@ def mapping(request, app_workspace, user_workspace):
                             display_text="Generate Dataset",
                             icon='database',
                             style='secondary',
-                            attributes={'id': 'generate'},
-                            submit=True)
+                            attributes={'id': 'generate'})
     
     # Select options for the remote-sensing layer to be shown on the map
     if year:
