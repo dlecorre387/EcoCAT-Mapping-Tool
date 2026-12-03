@@ -77,7 +77,7 @@ var MAPPING = (function() {
         });
 
         // If the generate samples button is clicked
-        $('generate').on('click', function() {
+        $('#generate').on('click', function() {
 
             // Check that the year has been provided
             if (m_year !== ''){
