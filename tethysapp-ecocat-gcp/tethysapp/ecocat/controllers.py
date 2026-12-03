@@ -1939,7 +1939,7 @@ def get_labelling_image(request, app_workspace, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='mapping/get-classification', app_workspace=True, user_workspace=True)
+@controller(url='mapping/get-samples', app_workspace=True, user_workspace=True)
 def get_samples(request, app_workspace, user_workspace):
     """
     Controller to handle training/validation samples generation in the 'Mapping' page.

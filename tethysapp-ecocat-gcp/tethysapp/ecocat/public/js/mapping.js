@@ -244,7 +244,7 @@ var MAPPING = (function() {
     get_samples = function() {
 
         // Show the loading icon
-        $('#loader').addClass('show');
+        $('#default-loader').addClass('show');
 
         // Collect the user inputted values
         let data = collect_data();
@@ -287,7 +287,7 @@ var MAPPING = (function() {
         // Check if the AJAX request was aborted
         xhr.fail(function(jqXHR, textStatus) {
             alert("Please try to wait for the tool to finish loading before clicking other buttons");
-            $('#loader').removeClass('show');
+            $('#default-loader').removeClass('show');
         });
 
         // Check the resonse from the AJAX call
@@ -310,7 +310,7 @@ var MAPPING = (function() {
             };
 
             // Remove the loading icon
-            $('#loader').removeClass('show');
+            $('#default-loader').removeClass('show');
 
         });
 

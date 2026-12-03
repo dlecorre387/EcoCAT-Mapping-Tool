@@ -101,7 +101,7 @@ var INPUT = (function() {
         $('#submit').on('click', function() {
 
             // Show the loading icon
-            $('#loader').addClass('show');
+            $('#default-loader').addClass('show');
         });
 
     };

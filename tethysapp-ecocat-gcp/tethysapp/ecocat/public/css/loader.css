@@ -10,7 +10,7 @@
     display: block;
 }
 
-#loader {
+#default-loader {
     position: absolute !important;
     display: none;
     left: 50% ;
@@ -19,11 +19,11 @@
     z-index: 9999;
 }
 
-#loader.show {
+#default-loader.show {
     display: block;
 }
 
-#loader.show img {
+#default-loader.show img {
     margin: auto;
     display: block;
     width: 50%;
