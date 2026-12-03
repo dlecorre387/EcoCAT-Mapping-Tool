@@ -1012,7 +1012,6 @@ def labelling(request, app_workspace, user_workspace):
             'layer_input': layer_input,
             'min_input': min_input,
             'max_input': max_input,
-            'n_labels': n_labels,
             'load_button': load_button,
             'delete_button': delete_button,
             'points_button': points_button,
