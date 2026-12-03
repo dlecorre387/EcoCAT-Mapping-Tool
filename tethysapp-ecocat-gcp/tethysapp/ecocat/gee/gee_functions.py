@@ -63,13 +63,14 @@ def calculate_savi(image: ee.Image) -> ee.Image:
 
     return ee.Image.constant(1.5).multiply(top.divide(bottom))
 
-def classify_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optional[dict], samples: Optional[dict], year: int, window: int, tile_scale: int, scale: int, model_name: str, seed: int = 42, factor: int = 5, n_folds: int = 5) -> Tuple[ee.Image, ee.ConfusionMatrix]:
+def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: int, model_name: str, method: str, reduce: int, seed: int, n_folds: int, tile_scale: int) -> Tuple[ee.Image, ee.ConfusionMatrix]:
     """
     Classify the ecosystem labelled by the user within their defined RoI.
     """
 
-    # Convert the RoI and ecosystem labels to GEE FeatureCollections
+    # Convert the RoI and samples to GEE FeatureCollections
     roi_collection = ee.FeatureCollection(roi)
+    samples_collection = ee.FeatureCollection(samples)
 
     # Get a bounding box around the RoI
     roi_geom = roi_collection.geometry()
@@ -82,6 +83,7 @@ def classify_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optiona
                                             roi_geom=roi_geom, 
                                             scale=scale,
                                             window=window, 
+                                            reduce=reduce,
                                             tile_scale=tile_scale)
 
     # If using AlphaEarth satellite embeddings as the training data
@@ -96,64 +98,6 @@ def classify_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optiona
 
     # Reproject to the chosen scale
     training_data = training_data.reproject(crs='EPSG:4326', scale=scale).clipToCollection(roi_collection)
-
-    # Define a function for creating a fixed grid of points within a polygon
-    def fixed_grid(feat):
-        geom = ee.Feature(feat).geometry()
-        grids = geom.coveringGrid(proj=geom.projection(), scale=factor*scale)
-        return grids.map(lambda grid: ee.Feature(ee.Feature(grid).centroid(maxError=0.1))).filter(ee.Filter.contains(leftValue=geom, rightField='.geo'))
-
-    # If training samples have not been provided, but point/polygon labels have
-    if (ecosystem is not None and background is not None):
-
-        # Convert the ecosystem and background labels to GEE FeatureCollections
-        ecosystem_collection = ee.FeatureCollection(ecosystem)
-        background_collection = ee.FeatureCollection(background)
-
-        # If the ecosystem was labelled using points
-        if ecosystem['features'][0]['geometry']['type'] == 'Point':
-            ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale, geometries=True)
-
-        # If the ecosystem was labelled using polygons
-        elif ecosystem['features'][0]['geometry']['type'] == 'Polygon':
-            ecosystem_points = ecosystem_collection.map(fixed_grid).flatten()
-            ecosystem_samples = training_data.sampleRegions(collection=ecosystem_points, tileScale=tile_scale, geometries=True)
-
-        # If the background was labelled using points
-        if background['features'][0]['geometry']['type'] == 'Point':
-            background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale, geometries=True)
-
-        # If the background was labelled using polygons
-        elif background['features'][0]['geometry']['type'] == 'Polygon':
-            background_points = background_collection.map(fixed_grid).flatten()
-            background_samples = training_data.sampleRegions(collection=background_points, tileScale=tile_scale, geometries=True)
-
-        # Assign the class label to each sample
-        ecosystem_samples = ecosystem_samples.map(lambda feat: feat.set('class', 1))
-        background_samples = background_samples.map(lambda feat: feat.set('class', 0))
-
-        # If the user has also provided training samples, merge them
-        if samples is not None:
-
-            # Convert the samples to a GEE FeatureCollection and then separate by class
-            samples = ee.FeatureCollection(samples)
-            ecosystem_samples = ecosystem_samples.merge(samples.filter(ee.Filter.eq('class', 1)))
-            background_samples = background_samples.merge(samples.filter(ee.Filter.eq('class', 0)))
-
-    # If training samples have been provided
-    elif samples is not None:
-
-        # Convert the samples to a GEE FeatureCollection and then separate by class
-        samples = ee.FeatureCollection(samples)
-        ecosystem_samples = samples.filter(ee.Filter.eq('class', 1))
-        background_samples = samples.filter(ee.Filter.eq('class', 0))
-
-    else:
-        raise ValueError(f"Neither ecosystem/background labels, or sampled pixel values, have been provided for {year}")
-
-    # Assign a validation fold to the samples, stratifying by class
-    ecosystem_samples = ecosystem_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
-    background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
 
     # Get the predictors from the training data
     predictors = training_data.bandNames()
@@ -194,6 +138,21 @@ def classify_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optiona
     else:
         raise NotImplementedError("Only random forest ('RF'), k-NN ('kNN') and support vector machine ('SVM') classifiers are implemented.")
 
+    # Cluster the training data
+    if method == 'clusters':
+
+        # Generate a grid of seed locations for the clusters
+        seeds = ee.Algorithms.Image.Segmentation.seedGrid(10)
+    
+        # Cluster the composite or AlphaEarth embedding using SNIC
+        snic = ee.Algorithms.Image.Segmentation.SNIC(image=training_data, 
+                                                    seeds=seeds,
+                                                    compactness=0.1, 
+                                                    connectivity=8)
+    
+        # Remove the cluster band from the SNIC output
+        training_data = snic.select(snic.bandNames().removeAll(ee.List(['clusters', 'seeds']))).rename(predictors)
+
     # Loop over all cross-validation folds
     all_probabilies = []
     all_metrics = []
@@ -201,8 +160,8 @@ def classify_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optiona
 
         # Split the samples into train and validation sets
         fold = ee.Number(fold)
-        train_samples = ecosystem_samples.filter(ee.Filter.neq('fold', fold)).merge(background_samples.filter(ee.Filter.neq('fold', fold)))
-        val_samples = ecosystem_samples.filter(ee.Filter.eq('fold', fold)).merge(background_samples.filter(ee.Filter.eq('fold', fold)))
+        train_samples = samples_collection.filter(ee.Filter.neq('fold', fold))
+        val_samples = samples_collection.filter(ee.Filter.eq('fold', fold))
 
         # Train the model
         trained_model = model.setOutputMode('PROBABILITY').train(features=train_samples, classProperty="class", inputProperties=predictors)
@@ -463,7 +422,7 @@ def cluster_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optional
 
     return probabilities, model_info, train_matrix, val_matrix
 
-def get_dissimilarity_index(year: int, roi_geom: ee.Geometry, mode: str, collection: ee.ImageCollection, ecosystem: Optional[dict], background: Optional[dict], samples: Optional[dict], scale: int, tile_scale: int = 1, seed: int = 42, factor: int = 5) -> ee.Image:
+def get_dissimilarity_index(year: int, roi_geom: ee.Geometry, collection: ee.ImageCollection, ecosystem: Optional[dict], background: Optional[dict], scale: int, reduce: int, tile_scale: int = 1, seed: int = 42) -> ee.Image:
     
     # If using Landsat as the training data
     if int(year) < 2017:
@@ -471,7 +430,8 @@ def get_dissimilarity_index(year: int, roi_geom: ee.Geometry, mode: str, collect
         # Get the Landsat collection
         training_data = get_landsat_composite(roi_geom=roi_geom,
                                             scale=scale,
-                                            collection=collection, 
+                                            reduce=reduce,
+                                            collection=collection,
                                             tile_scale=tile_scale)
 
     # If using AlphaEarth satellite embeddings as the training data
@@ -487,58 +447,13 @@ def get_dissimilarity_index(year: int, roi_geom: ee.Geometry, mode: str, collect
     # Reproject to the chosen scale
     training_data = training_data.reproject(crs='EPSG:4326', scale=scale)
 
-    # If the dissimilarity index should be calculated for both classes
-    if mode == 'both':
-
-        # Get the ecosystem and background samples, and merged with previous training samples (if available)
-        if ecosystem is not None and background is not None:
-            ecosystem_samples = sample_image(training_data, ecosystem, factor, scale, tile_scale)
-            background_samples = sample_image(training_data, background, factor, scale, tile_scale)
-            merged_samples = ecosystem_samples.merge(background_samples)
-            if samples is not None:
-                merged_samples = merged_samples.merge(ee.FeatureCollection(samples))
-
-        # Otherwise, use previous training samples
-        elif samples is not None:
-            merged_samples = ee.FeatureCollection(samples)
-
-        else:
-            raise ValueError("No samples could be found")
-
-    # If the dissimilarity index should only be calculated for ecosystem
-    elif mode == 'ecosystem':
-
-        # Get the ecosystem samples, and merged with previous training samples (if available)
-        if ecosystem is not None:
-            merged_samples = sample_image(training_data, ecosystem, factor, scale, tile_scale)
-            if samples is not None:
-                merged_samples = merged_samples.merge(ee.FeatureCollection(samples).filter(ee.Filter.eq('class', 1)))
-
-        # Otherwise, use previous training samples
-        elif samples is not None:
-            merged_samples = ee.FeatureCollection(samples).filter(ee.Filter.eq('class', 1))
-
-        else:
-            raise ValueError("No ecosystem samples could be found")
-
-    # If the dissimilarity index should only be calculated for background
-    elif mode == 'background':
-
-        # Get the background samples, and merged with previous training samples (if available)
-        if background is not None: 
-            merged_samples = sample_image(training_data, background, factor, scale, tile_scale)
-            if samples is not None:
-                merged_samples = merged_samples.merge(ee.FeatureCollection(samples).filter(ee.Filter.eq('class', 0)))
-
-        # Otherwise, use previous training samples
-        elif samples is not None:
-            merged_samples = ee.FeatureCollection(samples).filter(ee.Filter.eq('class', 0))
-
-        else:
-            raise ValueError("No background samples could be found")
-    
+    # Get the ecosystem and background samples, and merged with previous training samples (if available)
+    if ecosystem is not None and background is not None:
+        ecosystem_samples = sample_image(training_data, ecosystem, reduce, scale, tile_scale)
+        background_samples = sample_image(training_data, background, reduce, scale, tile_scale)
+        merged_samples = ecosystem_samples.merge(background_samples)
     else:
-        raise ValueError("Invalid mode, must be 'ecosystem', 'background', or 'both'")
+        raise ValueError("No ecosystem or background labels were found")
     
     # Get the predictors from the training data
     predictors = training_data.bandNames()
@@ -636,15 +551,12 @@ def get_landsat_collection(year: str, window: int, roi_geom: ee.Geometry, cloud_
     # Landsat 8 OLI (see https://developers.google.com/earth-engine/datasets/catalog/LANDSAT_LC08_C02_T1_L2)
     L8_collection = collect_landsat('LANDSAT/LC08/C02/T1_L2', ['QA_PIXEL', 'SR_B7', 'SR_B6', 'SR_B5', 'SR_B4', 'SR_B3', 'SR_B2'], L8to9_mask)
 
-    # Landsat 9 OLI-2 (see https://developers.google.com/earth-engine/datasets/catalog/LANDSAT_LC09_C02_T1_L2)
-    L9_collection = collect_landsat('LANDSAT/LC09/C02/T1_L2', ['QA_PIXEL', 'SR_B7', 'SR_B6', 'SR_B5', 'SR_B4', 'SR_B3', 'SR_B2'], L8to9_mask)
-
     # Merge all of the Landsat collections together
-    landsat_collection = L4_collection.merge(L5_collection.merge(L7_collection.merge(L8_collection.merge(L9_collection))))
+    landsat_collection = L4_collection.merge(L5_collection.merge(L7_collection.merge(L8_collection)))
     
     return landsat_collection
 
-def get_landsat_composite(roi_geom: ee.Geometry, scale: int, tile_scale: int = 1, year: Optional[str] = None, window: Optional[int] = None, collection: Optional[ee.ImageCollection] = None) -> ee.Image:
+def get_landsat_composite(roi_geom: ee.Geometry, reduce: int, scale: int, tile_scale: int, year: Optional[str] = None, window: Optional[int] = None, collection: Optional[ee.ImageCollection] = None) -> ee.Image:
     """
     Generate a composite of Landsat or Landsat-derived data for a given assessment period and RoI
     """
@@ -683,32 +595,19 @@ def get_landsat_composite(roi_geom: ee.Geometry, scale: int, tile_scale: int = 1
     # Digital Elevation Model elevation and slope
     elevation = ee.ImageCollection('projects/sat-io/open-datasets/FABDEM').filterBounds(roi_geom).mosaic().setDefaultProjection('EPSG:3857', None, 30)
     slope = ee.Terrain.slope(elevation)
-
-    # Normalise the images
-    R = standardise(R, roi_geom, scale)
-    G = standardise(G, roi_geom, scale)
-    B = standardise(B, roi_geom, scale)
-    NDVI_med = standardise(NDVI_med, roi_geom, scale).rename('NDVI_med')
-    NDVI_std = standardise(NDVI_std, roi_geom, scale).rename('NDVI_std')
-    EVI_med = standardise(EVI_med, roi_geom, scale).rename('EVI_med')
-    EVI_std = standardise(EVI_std, roi_geom, scale).rename('EVI_std')
-    SAVI_med = standardise(SAVI_med, roi_geom, scale).rename('SAVI_med')
-    SAVI_std = standardise(SAVI_std, roi_geom, scale).rename('SAVI_std')
-    NDMI_med = standardise(NDMI_med, roi_geom, scale).rename('NDMI_med')
-    NDMI_std = standardise(NDMI_std, roi_geom, scale).rename('NDMI_std')
-    NDWI_med = standardise(NDWI_med, roi_geom, scale).rename('NDWI_med')
-    NDBI_med = standardise(NDBI_med, roi_geom, scale).rename('NDBI_med')
-    elevation = standardise(elevation, roi_geom, scale).rename('elevation')
-    slope = standardise(slope, roi_geom, scale).rename('slope')
         
     # Combine the bands to form a composite of different modalities
+    composite_bands = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
     composite = ee.Image([R, G, B, 
                         NDVI_med, NDVI_std, 
                         EVI_med, EVI_std, 
                         SAVI_med, SAVI_std, 
                         NDMI_med, NDMI_std, 
                         NDWI_med, NDBI_med, 
-                        elevation, slope])
+                        elevation, slope]).rename(composite_bands)
+    
+    # Standardise the bands of the composite
+    composite = standardise_composite(composite, roi_geom, reduce, scale, tile_scale)
 
     return composite
 
@@ -1042,3 +941,18 @@ def standardise(image: ee.Image, roi_geom: ee.Geometry, scale: Optional[int] = N
     std = image.reduceRegion(geometry=roi_geom, reducer=ee.Reducer.stdDev(), maxPixels=1e13, scale=10*scale).values().get(0)
     
     return image.subtract(ee.Image.constant(mean)).divide(ee.Image.constant(std))
+
+def standardise_composite(composite: ee.Image, roi_geom: ee.Geometry, reduce: int, scale: int, tile_scale: int):
+    """
+    Standardise an entire composite by the mean/std. dev. of each band.
+    """
+
+    # Compute mean and stdDev for all bands in one single reduceRegion call
+    reducers = ee.Reducer.mean().combine(ee.Reducer.stdDev(), sharedInputs=True)
+    stats = composite.reduceRegion(reducer=reducers, geometry=roi_geom, scale=reduce * scale, maxPixels=1e13, tileScale=tile_scale)
+  
+    # Map across bands to subtract mean and divide by stdDev simultaneously
+    band_names = composite.bandNames()
+    standardised_bands = band_names.map(lambda band: composite.select([ee.String(band)]).subtract(ee.Number(stats.get(ee.String(band).cat('_mean')))).divide(ee.Number(stats.get(ee.String(band).cat('_stdDev')))))
+  
+    return ee.ImageCollection(standardised_bands).toBands().rename(band_names)

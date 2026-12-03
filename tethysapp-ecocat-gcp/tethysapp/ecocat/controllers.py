@@ -36,7 +36,7 @@ def home(request):
     
     return App.render(request, 'home.html', context)
 
-@controller(name='input', user_workspace=True, app_workspace=True)
+@controller(name='input', app_workspace=True, user_workspace=True)
 def input(request, app_workspace, user_workspace):
     """
     Controller for the 'User Input' page.
@@ -500,7 +500,7 @@ def input(request, app_workspace, user_workspace):
     
     return App.render(request, 'input.html', context)
 
-@controller(name='labelling', user_workspace=True, app_workspace=True)
+@controller(name='labelling', app_workspace=True, user_workspace=True)
 def labelling(request, app_workspace, user_workspace):
     """
     Controller for the 'Labelling' page.
@@ -524,6 +524,9 @@ def labelling(request, app_workspace, user_workspace):
 
     # Set the default values of the ecosystem/background labels
     ecosystem = background = None
+
+    # Initialise the map view
+    initial_view = MVView(projection='EPSG:4326', center=[0, 0], zoom=2, maxZoom=18, minZoom=2)
 
     # Make sure to catch any errors to keep the tool running
     try:
@@ -573,6 +576,9 @@ def labelling(request, app_workspace, user_workspace):
         else:
             raise OSError("Please complete the 'User Input' page before labelling")
 
+        # Centre the map view on the RoI
+        initial_view = MVView(projection='EPSG:4326', extent=calculate_extent(roi), maxZoom=18, minZoom=2)
+
         # Add the RoI to the map
         roi_layer = MVLayer(source='GeoJSON',
                             options=roi,
@@ -609,34 +615,9 @@ def labelling(request, app_workspace, user_workspace):
                     # Record the window for collecting images for each assessment year
                     if user_dict.get(str(year), None) is None:
                         user_dict[str(year)] = {}
-                    
-                    # If there are training samples
-                    if samples is not None:
-
-                        # Remove the classification info from the user input if it exists
-                        for key in ['prob_url', 'class_url', 'task']:
-                            if user_dict[str(year)].get(key, None) is not None:
-                                user_dict[str(year)].pop(key)
-                        
-                        # Check that the training samples are correct for the given year
-                        features = json.loads(f'{samples}')['features']
-                        if 'A00' not in features[0]['properties'].keys() and int(year) >= 2017:
-                            samples = None
-                            raise KeyError("Please only re-use training data that was generated for 2017 or later")
-                        elif 'R' not in features[0]['properties'].keys() and int(year) < 2017:
-                            samples = None
-                            raise KeyError("Please only re-use training data that was generated prior to 2017")
-
-                        # Check the samples are valid
-                        samples, samples_error = check_geom(samples)
-                        if not samples_error:
-                            add_user_input(user_workspace.path, user_dict, 'input')
-                            add_user_input(user_workspace.path, samples, 'samples', year)
-                        else:
-                            raise ValueError(samples_error)
 
                     # If no samples have been uploaded, check that the class has been provided
-                    elif class_name:
+                    if class_name:
                     
                         # Retrieve uploaded labels
                         if request.FILES and 'label-file' in request.FILES:
@@ -645,21 +626,24 @@ def labelling(request, app_workspace, user_workspace):
                         # If there are labels
                         if geoms:
 
-                            # Remove the classification info from the user input if it exists
-                            for key in ['prob_url', 'class_url', 'task']:
-                                if user_dict[str(year)].get(key, None) is not None:
-                                    user_dict[str(year)].pop(key)
-
                             # Check that the labels are valid
                             geoms, geoms_error = check_geom(geoms)
                             if not geoms_error:
+
+                                # Remove the classification info from the user input if it exists
+                                for key in ['prob_url', 'class_url', 'task', 'samples']:
+                                    if user_dict[str(year)].get(key, None) is not None:
+                                        user_dict[str(year)].pop(key)
                                 add_user_input(user_workspace.path, user_dict, 'input')
                                 add_user_input(user_workspace.path, geoms, class_name, year)
+                                samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
+                                if os.path.exists(samples_path):
+                                    os.remove(samples_path)
                             else:
                                 raise ValueError(geoms_error)
 
                         elif not samples:
-                            raise ValueError(f"Please create {class_name} labels or upload training data for both classes")
+                            raise ValueError(f"Please create {class_name} labels")
                         
                     # Show error if the class is missing
                     else:
@@ -697,13 +681,18 @@ def labelling(request, app_workspace, user_workspace):
                                 raise ValueError(geoms_error)
 
                             # Remove the classification info from the user input if it exists
-                            for key in ['prob_url', 'class_url', 'task']:
+                            for key in ['prob_url', 'class_url', 'task', 'samples']:
                                 if user_dict[str(year)].get(key, None) is not None:
                                     user_dict[str(year)].pop(key)
 
                             # Save the user input and labels
                             add_user_input(user_workspace.path, user_dict, 'input')
                             add_user_input(user_workspace.path, point_geoms, class_name, year)
+
+                            # Remove the samples
+                            samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
+                            if os.path.exists(samples_path):
+                                os.remove(samples_path)
 
                         else:
                             raise ValueError(f"No {class_name} labels have been created yet for {year}")
@@ -729,16 +718,9 @@ def labelling(request, app_workspace, user_workspace):
                     # Check that there are labels to delete
                     if user_dict.get(str(year), None) is None:
                         raise OSError(f"No labels have been saved yet for {year}, so none could be deleted")
-
-                    # Remove the training samples if they exist
-                    if samples:
-                        samples = None
-                        samples_path = os.path.join(user_workspace.path, f'samples_{year}.json')
-                        if os.path.exists(samples_path):
-                            os.remove(samples_path)
                     
                     # Check that the class has been provided
-                    elif class_name:
+                    if class_name:
                         
                         # Reset the default geometries
                         if class_name == 'ecosystem':
@@ -750,6 +732,9 @@ def labelling(request, app_workspace, user_workspace):
                         labels_path = os.path.join(user_workspace.path, f'{class_name}_labels_{year}.geojson')
                         if os.path.exists(labels_path):
                             os.remove(labels_path)
+                            samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
+                            if os.path.exists(samples_path):
+                                os.remove(samples_path)
 
                     # Show error if the class is missing
                     else:
@@ -757,7 +742,7 @@ def labelling(request, app_workspace, user_workspace):
                         raise ValueError("Please fix errors")
 
                     # Remove the classification info from the user input if it exists
-                    for key in ['prob_url', 'class_url', 'task']:
+                    for key in ['prob_url', 'class_url', 'task', 'samples']:
                         if user_dict[str(year)].get(key, None) is not None:
                             user_dict[str(year)].pop(key)
 
@@ -838,14 +823,6 @@ def labelling(request, app_workspace, user_workspace):
     except Exception as e:
         messages.error(request, f"{type(e).__name__}: {e}")
 
-    # Centre the initial view of the map on the RoI if it exists
-    if roi:
-        initial_view = MVView(projection='EPSG:4326', extent=calculate_extent(roi), maxZoom=18, minZoom=2)
-
-    # Otherwise, centre on RBG Kew
-    else:
-        initial_view = MVView(projection='EPSG:4326', center=[0, 0], zoom=2, maxZoom=18, minZoom=2)
-
     # If the ecosystem is being labelled
     if default_class_name == 'ecosystem':
         
@@ -924,13 +901,9 @@ def labelling(request, app_workspace, user_workspace):
                             attributes={'form': 'label-form',
                                         'id': 'year'})
 
-    # Remove invalid layer options
+    # Select options for the remote-sensing layer to be shown on the map
     if default_year:
         layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(default_year) >= LAYERS[layer_id]['start'] and int(default_year) <= LAYERS[layer_id]['end'] and layer_id != 'wdpa']
-    else:
-        layer_options = []
-
-    # Select options for the remote-sensing layer to be shown on the map
     layer_input = SelectInput(name='layer',
                             display_text="",
                             options=layer_options,
@@ -955,38 +928,31 @@ def labelling(request, app_workspace, user_workspace):
                         attributes={'id': 'max',
                                     'title': "Some typical maximum values are visible image = 0.3, spectral indices = 1, slope = 90"})
     
+    # Display how many labels have been made so far
+    if ecosystem is not None:
+        if ecosystem['features'][0]['geometry']['type'] == 'Polygon':
+            ecosystem_str = f"Ecosystem ({calculate_area(ecosystem)/1e6:0.0f} km^2)"
+        elif ecosystem['features'][0]['geometry']['type'] == 'Point':
+            ecosystem_str = f"Ecosystem ({len(ecosystem['features'])} pts)"
+    else:
+        ecosystem_str = "Ecosystem"
+    if background is not None:
+        if background['features'][0]['geometry']['type'] == 'Polygon':
+            background_str = f"Background ({calculate_area(background)/1e6:0.0f} km^2)"
+        elif background['features'][0]['geometry']['type'] == 'Point':
+            background_str = f"Background ({len(background['features'])} pts)"
+    else:
+        background_str = "Background"
+
     # Select options for the target class being labelled
     class_input = SelectInput(name='class',
                             display_text="",
-                            options=[("1: Ecosystem", 'ecosystem'), ("0: Background", 'background')],
+                            options=[(ecosystem_str, 'ecosystem'), (background_str, 'background')],
                             initial=default_class_name,
                             error=class_error,
                             select2_options={'placeholder': 'Select a target class'},
                             attributes={'form': 'label-form',
                                         'id': 'class'})
-    
-    # Display how many labels have been made so far
-    if ecosystem is not None:
-        if ecosystem['features'][0]['geometry']['type'] == 'Polygon':
-            ecosystem_str = f"1: {calculate_area(ecosystem)/1e6:0.0f} km^2"
-        elif ecosystem['features'][0]['geometry']['type'] == 'Point':
-            ecosystem_str = f"1: {len(ecosystem['features'])} pts"
-    else:
-        ecosystem_str = "1: none saved"
-    if background is not None:
-        if background['features'][0]['geometry']['type'] == 'Polygon':
-            background_str = f" / 0: {calculate_area(background)/1e6:0.0f} km^2"
-        elif background['features'][0]['geometry']['type'] == 'Point':
-            background_str = f" / 0: {len(background['features'])} pts"
-    else:
-        background_str = " / 0: none saved"
-
-    # Text input to display the amount of labelling completed for this assessment year
-    n_labels = TextInput(name='n_labels',
-                        display_text="",
-                        initial=None,
-                        placeholder=ecosystem_str + background_str if ecosystem is not None or background is not None else "No labels saved yet",
-                        disabled=True)
     
     # Button to load the map
     load_button = Button(name='load',
@@ -1056,7 +1022,7 @@ def labelling(request, app_workspace, user_workspace):
 
     return App.render(request, 'labelling.html', context)
 
-@controller(name='mapping', user_workspace=True, app_workspace=True)
+@controller(name='mapping', app_workspace=True, user_workspace=True)
 def mapping(request, app_workspace, user_workspace):
     """
     Controller for the 'Mapping' page.
@@ -1112,7 +1078,7 @@ def mapping(request, app_workspace, user_workspace):
             # Set the default year if only one year chosen
             if len(year_options) == 1:
                 year = user_dict['years'][0]
-                samples_options.append((f"Generate new samples for {year}", year))
+                samples_options.append((f"Generate dataset for {year}", year))
 
             # Reset the selected year and class
             if user_dict.get('selection', None) is not None:
@@ -1159,17 +1125,14 @@ def mapping(request, app_workspace, user_workspace):
             # If a year is chosen
             if year:
 
-                # Add time-dependent layer options
-                layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(year) >= LAYERS[layer_id]['start'] and int(year) <= LAYERS[layer_id]['end']]
-
                 # If the year isn't automatically populated
                 if len(year_options) > 1:
 
                     # Add an option to generate new samples for this year
-                    samples_options.append((f"Generate new samples for {year}", year))
+                    samples_options.append((f"Generate dataset for {year}", year))
 
                     # Add options to reuse samples from other years where they exist
-                    samples_options.extend([(f"Re-use samples from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
+                    samples_options.extend([(f"Reuse dataset from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
 
                 # If samples exist for this year, return how many there are
                 if f'samples_{year}.geojson' in user_files:
@@ -1178,7 +1141,7 @@ def mapping(request, app_workspace, user_workspace):
                     n_samples = len(get_user_input(user_workspace.path, 'samples', year)['features'])
 
                     # Display the number of samples as the placeholder
-                    samples_placeholder = f"{n_samples} samples generated for {year}"
+                    samples_placeholder = f"{n_samples} samples for {year}"
 
                 # Otherwise, if samples are being reused
                 elif user_dict.get(str(year), None):
@@ -1194,7 +1157,7 @@ def mapping(request, app_workspace, user_workspace):
                             n_samples = len(get_user_input(user_workspace.path, 'samples', year)['features'])
         
                             # Display the number of samples as the placeholder
-                            samples_placeholder = f"{n_samples} samples reused for {year}"
+                            samples_placeholder = f"{n_samples} samples for {year}"
 
             # If training/validation samples should be generated
             if 'generate' in request.POST:
@@ -1225,8 +1188,13 @@ def mapping(request, app_workspace, user_workspace):
                                 samples_collection = get_samples_collection(year, roi, ecosystem, background, window, scale, spacing, reduce)
 
                                 # Persist samples as a GeoJSON
+                                add_user_input(user_workspace.path, samples_collection, 'samples', year)
 
                                 # Point to the samples GeoJSON in the user input
+                                if user_dict.get(str(year), None) is None:
+                                    user_dict[str(year)] = {}
+                                user_dict[str(year)]['samples'] = str(year)
+                                add_user_input(user_workspace.path, user_dict, 'input')
 
                             else:
                                 samples_error = f"Please create labels for {year} to generate new samples"
@@ -1296,13 +1264,15 @@ def mapping(request, app_workspace, user_workspace):
 
     # Button for generating/re-using training and validation samples
     generate_button = Button(name='generate',
-                            display_text="Generate Samples",
+                            display_text="Generate Dataset",
                             icon='database',
                             style='secondary',
                             attributes={'id': 'generate'},
                             submit=True)
     
     # Select options for the remote-sensing layer to be shown on the map
+    if year:
+        layer_options = [(layer_name, layer_id) for layer_name, layer_id in zip(layer_names, layer_ids) if int(year) >= LAYERS[layer_id]['start'] and int(year) <= LAYERS[layer_id]['end'] and layer_id != 'di']
     layer_input = SelectInput(name='layer',
                             display_text="",
                             options=layer_options,
@@ -1988,12 +1958,23 @@ def get_labelling_image(request, app_workspace, user_workspace):
         # Get the RoI as a GeoJSON if it exists
         roi = get_user_input(user_workspace.path, 'roi')
 
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' page before attempting labelling")
+
         # Record the window for collecting images for each assessment year
         if user_dict.get(str(year), None) is None:
             user_dict[str(year)] = {}
         
         # Get the window for the assessment year
         window = user_dict[str(year)].get('window', None)
+
+        # Read in the ecosystem and background labels if displaying the dissimilarity index
+        if layer == 'di':
+            ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
+            background = get_user_input(user_workspace.path, 'background', year)
+        else:
+            ecosystem = background = None
 
         # Get the tile URL
         url, new_window, min_val, max_val, warning = get_image_url(roi=roi, 
@@ -2004,6 +1985,8 @@ def get_labelling_image(request, app_workspace, user_workspace):
                                                                 min_val=min_val, 
                                                                 max_val=max_val,
                                                                 reduce=reduce,
+                                                                ecosystem=ecosystem,
+                                                                background=background,
                                                                 tile_scale=4)
 
         # Save the window
@@ -2024,8 +2007,8 @@ def get_labelling_image(request, app_workspace, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='mapping/get-classification', user_workspace=True)
-def get_classification(request, user_workspace):
+@controller(url='mapping/get-classification', app_workspace=True, user_workspace=True)
+def get_classification(request, app_workspace, user_workspace):
     """
     Controller to handle classification requests in the 'Mapping' page.
     """
@@ -2046,8 +2029,67 @@ def get_classification(request, user_workspace):
         if year is None or year == '':
             raise ValueError("Please select a year from the drop-down menu to produce an ecosystem map that is correct as of the chosen assessment period")
         
-        # Get the tile URL for the probability map and classification
-        prob_url, class_url = get_classification_url(user_workspace, year=year, tile_scale=4)
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        model_name = settings_dict.get('model', None)
+        method = settings_dict.get('method', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or model_name is None or method is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
+
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
+
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
+
+        # Check that the labelling page has been completed for this year
+        if user_dict.get(str(year), None) is None:
+            raise ValueError("Please complete the 'Labelling' page before attempting mapping")
+        
+        # Get the samples for this year
+        samples_year = user_dict[str(year)].get('samples', None)
+        if samples_year is None:
+            raise ValueError("Please generate your training and validation dataset before attempting mapping")
+        samples = get_user_input(user_workspace.path, 'samples', samples_year)
+
+        # Check to see if the classification has already been made
+        prob_url = user_dict[str(year)].get('prob_url', None)
+        class_url = user_dict[str(year)].get('class_url', None)
+        if prob_url is None and class_url is None:
+
+            # Get the window for the assessment year
+            window = user_dict[str(year)].get('window', None)
+            if window is None:
+                raise ValueError("Please load an image at least once to calculate the optimal assessment window")
+
+            # Get the tile URL for the probability map and classification
+            prob_url, class_url = get_classification_url(roi=roi,
+                                                        samples=samples,
+                                                        scale=scale,
+                                                        model_name=model_name,
+                                                        method=method,
+                                                        year=year,
+                                                        window=window,
+                                                        reduce=reduce,
+                                                        tile_scale=4)
+
+            # Persist the classification url to the user input
+            user_dict[str(year)]['prob_url'] = prob_url
+            user_dict[str(year)]['class_url'] = class_url
+            add_user_input(user_workspace.path, user_dict, 'input')
 
         # Update the response data
         response_data.update({'success': True, 'prob_url': prob_url, 'class_url': class_url})
@@ -2113,6 +2155,10 @@ def get_classification_image(request, app_workspace, user_workspace):
         # Get the RoI as a GeoJSON if it exists
         roi = get_user_input(user_workspace.path, 'roi')
 
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
+
         # Record the window for collecting images for each assessment year
         if user_dict.get(str(year), None) is None:
             user_dict[str(year)] = {}
@@ -2149,8 +2195,8 @@ def get_classification_image(request, app_workspace, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='mapping/get-metrics/', user_workspace=True)
-def get_metrics(request, user_workspace):
+@controller(url='mapping/get-metrics/', app_workspace=True, user_workspace=True)
+def get_metrics(request, app_workspace, user_workspace):
     """
     Controller to display the metrics in the classification page.
     """
@@ -2170,12 +2216,60 @@ def get_metrics(request, user_workspace):
         if year is None or year == '':
             raise ValueError("Please select a year from the drop-down menu to display the correct image for that assessment period")
         
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        model_name = settings_dict.get('model', None)
+        method = settings_dict.get('method', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or model_name is None or method is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
+
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
+
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
+
+        # Check that the labelling page has been completed for this year
+        if user_dict.get(str(year), None) is None:
+            raise ValueError("Please complete the 'Labelling' page before attempting mapping")
+        
+        # Get the samples for this year
+        samples_year = user_dict[str(year)].get('samples', None)
+        if samples_year is None:
+            raise ValueError("Please generate your training and validation dataset before attempting mapping")
+        samples = get_user_input(user_workspace.path, 'samples', samples_year)
+
+        # Get the window for the assessment year
+        window = user_dict[str(year)].get('window', None)
+        if window is None:
+            raise ValueError("Please load an image at least once to calculate the optimal assessment window")
+
         # Get the tile URL
-        metrics_str = generate_metrics(user_workspace=user_workspace, year=year, tile_scale=4)
+        metrics_str = generate_metrics(roi=roi,
+                                    samples=samples,
+                                    scale=scale,
+                                    model_name=model_name,
+                                    method=method,
+                                    year=year,
+                                    window=window,
+                                    reduce=reduce,
+                                    tile_scale=4)
 
         # Update the response data
-        response_data.update({'success': True, 
-                            'metrics': metrics_str})
+        response_data.update({'success': True, 'metrics': metrics_str})
 
     # Add an error message to the response data if an exception occurs
     except Exception as e:
@@ -2183,10 +2277,10 @@ def get_metrics(request, user_workspace):
 
     return JsonResponse(response_data)
 
-@controller(url='mapping/get-download/', user_workspace=True)
-def get_download(request, user_workspace):
+@controller(url='mapping/get-download/', app_workspace=True, user_workspace=True)
+def get_download(request, app_workspace, user_workspace):
     """
-    Controller to get the download file path to the classification.
+    Controller to get the export status or download file path of the classification.
     """
 
     # Initialize the response data
@@ -2203,84 +2297,119 @@ def get_download(request, user_workspace):
 
         # Check the user permissions to see if the export button should be enabled
         is_export_enabled = has_permission(request, 'export_enabled')
-        if is_export_enabled:
+        if not is_export_enabled:
+            raise PermissionError("Due to GEE usage limitations, only select users are able to export maps to Google Cloud Storage in this deployed version. Export permission can be granted on a case-by-case basis by contacting Daniel Le Corre (D.LeCorre@kew.org), or you can install the EcoCAT Mapping Tool locally (see https://github.com/dlecorre387/EcoCAT-Mapping-Tool) and use a personal GEE cloud project.")
+            
+        # Try to get the year choice from the user
+        year = request.POST.get('year', None)
 
-            # Try to get the year choice from the user
-            year = request.POST.get('year', None)
+        # Check that the year has been provided
+        if year is None or year == '':
+            raise ValueError("Please select a year from the drop-down menu to display the correct image for that assessment period")
 
-            # Check that the year has been provided
-            if year:
-
-                # Get the user input back from the user
-                user_dict = get_user_input(user_workspace.path, 'input')
-
-                # Get the user input for this year
-                if user_dict.get(str(year), None) is None:
-                    raise OSError("Please complete the 'Labelling' page before attempting to map the ecosystem")
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
         
-                # Check if the ecosystem has been mapped yet
-                if user_dict[str(year)].get('prob_url', None) is None or user_dict[str(year)].get('class_url', None) is None:
-                    raise ValueError("Please click 'Classify RoI' to map the ecosystem and check that it is valid before exporting")
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        model_name = settings_dict.get('model', None)
+        method = settings_dict.get('method', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or model_name is None or method is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
-                # Check if an export task has already been submitted
-                if user_dict[str(year)].get('task', None) is not None:
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
 
-                    # Get the current status of the task
-                    export_url = None
-                    state, error_message = get_task_status(user_dict[str(year)])
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
 
-                    # Inform the user if the export failed, is pending, or is running
-                    if state == 'FAILED':
-                        warning = f"Export for {year} failed. Error: {error_message}"
-                    elif state == 'PENDING':
-                        warning = f"Export for {year} is currently pending. Please wait..."
-                    elif state == 'RUNNING':
-                        warning = f"Export for {year} is currently running. Please wait..."
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
 
-                    # If the export has completed, return the download URL
-                    elif state == 'SUCCEEDED':
-
-                        # Get the file name from the user input
-                        file_name = user_dict[str(year)]['task']['file_name']
-
-                        # Get the image metadata
-                        properties = user_dict[str(year)]['task']['properties']
-
-                        # Combine with the URL for the EcoCAT classifications GCP bucket
-                        export_url = os.path.join('https://storage.cloud.google.com/ecocat-classifications/', file_name + '.tif')
-                        
-                        # Inform the user that the export has finished
-                        warning = f"Export for {year} has finished. Downloading...\nCopy this URL to download the ecosystem map in future: {export_url}"
-
-                # Otherwise, submit an export task
-                else:
+        # Check that the labelling page has been completed for this year
+        if user_dict.get(str(year), None) is None:
+            raise ValueError("Please complete the 'Labelling' page before attempting mapping")
         
-                    # Export the classification
-                    task, file_name, properties = export_classification(user_workspace, request.user, year=year, tile_scale=4)
-        
-                    # Get the task operation name
-                    operation_name = task.status()['name']
-        
-                    # Add the task to the user input
-                    user_dict[str(year)]['task'] = {'operation_name': operation_name, 'file_name': file_name, 'properties': properties}
-                    add_user_input(user_workspace.path, user_dict, 'input')
+        # Get the samples for this year
+        samples_year = user_dict[str(year)].get('samples', None)
+        if samples_year is None:
+            raise ValueError("Please generate your training and validation dataset before attempting mapping")
+        samples = get_user_input(user_workspace.path, 'samples', samples_year)
 
-                    # Inform the user that the export task has been submitted
-                    warning = f'''Export for {year} has started. Click the 'Export Map' button again to check the status, or once the export has finished, to download the result as a GeoTiff.
-                    \nThis process could take between 5-30 mins depending on the size of your RoI, the resolution of the mapping, and the number of concurrent users.
-                    \nPlease wait for the export to finish/fail before changing any of the input in the 'User Input' or 'Labelling' pages as this will wipe the export information to allow for new ones, meaning you will not be able to access the initial export.'''
-                    export_url = None
+        # Check if the ecosystem has been mapped yet
+        if user_dict[str(year)].get('prob_url', None) is None or user_dict[str(year)].get('class_url', None) is None:
+            raise ValueError("Please click 'Classify RoI' to map the ecosystem and check that it is valid before exporting")
 
-            else:
-                raise ValueError("Please select a year before attempting to export the map")
+        # Get the window for the assessment year
+        window = user_dict[str(year)].get('window', None)
+        if window is None:
+            raise ValueError("Please load an image at least once to calculate the optimal assessment window")
         
+        # Check if an export task has already been submitted
+        if user_dict[str(year)].get('task', None) is not None:
+
+            # Get the current status of the task
+            export_url = None
+            state, error_message = get_task_status(user_dict[str(year)])
+
+            # Inform the user if the export failed, is pending, or is running
+            if state == 'FAILED':
+                warning = f"Export for {year} failed. Error: {error_message}"
+            elif state == 'PENDING':
+                warning = f"Export for {year} is currently pending. Please wait..."
+            elif state == 'RUNNING':
+                warning = f"Export for {year} is currently running. Please wait..."
+
+            # If the export has completed, return the download URL
+            elif state == 'SUCCEEDED':
+
+                # Get the file name from the user input
+                file_name = user_dict[str(year)]['task']['file_name']
+
+                # Combine with the URL for the EcoCAT classifications GCP bucket
+                export_url = os.path.join('https://storage.cloud.google.com/ecocat-classifications/', file_name + '.tif')
+                
+                # Inform the user that the export has finished
+                warning = f"Export for {year} has finished. Downloading...\nCopy this URL to download the ecosystem map in future: {export_url}"
+
+        # Otherwise, submit an export task
+        else:
+
+            # Export the classification
+            task, file_name = export_classification(request.user,
+                                                    roi=roi,
+                                                    samples=samples,
+                                                    scale=scale,
+                                                    model_name=model_name,
+                                                    method=method,
+                                                    year=year,
+                                                    window=window,
+                                                    reduce=reduce,
+                                                    tile_scale=4)
+
+            # Get the task operation name
+            operation_name = task.status()['name']
+
+            # Add the task to the user input
+            user_dict[str(year)]['task'] = {'operation_name': operation_name, 'file_name': file_name}
+            add_user_input(user_workspace.path, user_dict, 'input')
+
+            # Inform the user that the export task has been submitted
+            warning = f'''Export for {year} has started. Click the 'Export Map' button again to check the status, or once the export has finished, to download the result as a GeoTiff.
+            \nThis process could take between 5-30 mins depending on the size of your RoI, the resolution of the mapping, and the number of concurrent users.
+            \nPlease wait for the export to finish/fail before changing any of the input in the 'User Input' or 'Labelling' pages as this will wipe the export information to allow for new ones, meaning you will not be able to access the initial export.'''
+            export_url = None
+
             # Update the response data
             response_data.update({'success': True, 'url': export_url, 'warning': warning})
-
-        # Otherwise, inform the user that they do not have permission to export
-        else:
-            raise PermissionError("Due to GEE usage limitations, only select users are able to export maps to Google Cloud Storage in this deployed version. Export permission can be granted on a case-by-case basis by contacting Daniel Le Corre (D.LeCorre@kew.org), or you can install the EcoCAT Mapping Tool locally (see https://github.com/dlecorre387/EcoCAT-Mapping-Tool) and use a personal GEE cloud project.")
-
+            
     # Add an error message to the response data if an exception occurs
     except Exception as e:
         response_data['error'] = f"Error ({type(e).__name__}): {e}"

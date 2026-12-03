@@ -58,6 +58,20 @@ var MAPPING = (function() {
             };
         });
 
+        // If the generate samples button is clicked
+        $('generate').on('click', function() {
+
+            // Check that the year has been provided
+            if (m_year !== ''){
+        
+                // Show the loading icon
+                $('#loader').addClass('show');
+
+            } else {
+                alert("Please select a year before generating samples")
+            };
+        });
+
         // If the layer has been changed
         $('#layer').on('change', function() {
 

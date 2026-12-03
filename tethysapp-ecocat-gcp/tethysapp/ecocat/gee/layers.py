@@ -10,20 +10,10 @@ LAYERS = {
         'end': 2025
         }, 
     'di': {
-        'name': "Dissimilarity (both)",
+        'name': "Dissimilarity Index",
         'start': 1982,
         'end': 2025
-        },  
-    'di-ecosystem': {
-        'name': "Dissimilarity (ecosystem)",
-        'start': 1982,
-        'end': 2025
-        },  
-    'di-background': {
-        'name': "Dissimilarity (background)",
-        'start': 1982,
-        'end': 2025
-        }, 
+        },
     'ndvi': {
         'name': "Vegetation Index (NDVI)",
         'start': 1982,
@@ -40,7 +30,7 @@ LAYERS = {
         'end': 2025
         }, 
     'ndmi': {
-        'name': "Veg. Moisture Index (NDMI)",
+        'name': "Moisture Index (NDMI)",
         'start': 1982,
         'end': 2025
         },
@@ -80,27 +70,27 @@ LAYERS = {
         'end': 2019
         },
     'hansen': {
-        'name': "Forest Loss (since 2000)",
+        'name': "Forest Loss Since 2000",
         'start': 2001,
         'end': 2025
         },
     'forty': {
-        'name': "Forest Typology V2 Beta",
+        'name': "Forest Typology",
         'start': 2017,
         'end': 2025
         },
     'gmw': {
-        'name': "Global Mangrove Watch",
+        'name': "Mangrove Extent",
         'start': 1996,
         'end': 2020
     },
     'ecoregions': {
-        'name': "RESOLVE Ecoregions 2017",
+        'name': "Ecoregions",
         'start': 1982,
         'end': 2025
         }, 
     'wdpa': {
-        'name': "Protected Areas (WDPA)",
+        'name': "Protected Areas",
         'start': 1982,
         'end': 2025
         },

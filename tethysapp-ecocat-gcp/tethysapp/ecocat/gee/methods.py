@@ -113,7 +113,7 @@ def image_to_map_id(image_name: str, vis_params: ee.Dictionary) -> str:
 
     return tile_url
 
-def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, window: Optional[int] = None, min_val: Optional[str] = None, max_val: Optional[str] = None, tile_scale: int = 1, max_window: int = 5) -> Tuple[str, str, str, Optional[str]]:
+def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, window: Optional[int] = None, min_val: Optional[str] = None, max_val: Optional[str] = None, ecosystem: Optional[dict] = None, background: Optional[dict] = None, tile_scale: int = 1, max_window: int = 5) -> Tuple[str, str, str, Optional[str]]:
     """
     Get a URL for a GEE image asset.
     """
@@ -260,10 +260,6 @@ def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, win
                 # If there are sufficient observations per pixel, break the loop
                 if Q1_count >= 10:
 
-                    # Save the optimal assessment window in the user input
-                    user_dict[str(year)]['window'] = window
-                    add_user_input(user_workspace.path, user_dict, 'input')
-
                     # Warn the user of when their assessment starts and end
                     if window != 0:
                         start_year = int(year) - window if int(year) - window >= 1982 else 1982
@@ -371,31 +367,12 @@ def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, win
             image = collection.map(lambda img: img.normalizedDifference(['SWIR1', 'NIR'])).median()
             vis_params['palette'] = ['red', 'white', 'green']
 
-        # Dissimilarity Index (both classes)
+        # Dissimilarity Index
         elif layer == 'di':
-            ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-            background = get_user_input(user_workspace.path, 'background', year)
-            samples = get_user_input(user_workspace.path, 'samples', year)
-            image = get_dissimilarity_index(year=year, roi_geom=roi_geom, mode='both', collection=collection, ecosystem=ecosystem, background=background, samples=samples, scale=scale, tile_scale=tile_scale)
-            min_val, max_val = 0, 1
-            vis_params['palette'] = ['green', 'white', 'red']
-        
-        # Dissimilarity Index (just ecosystem)
-        elif layer == 'di-ecosystem':
-            ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-            samples = get_user_input(user_workspace.path, 'samples', year)
-            image = get_dissimilarity_index(year=year, roi_geom=roi_geom, mode='ecosystem', collection=collection, ecosystem=ecosystem, background=None, samples=samples, scale=scale, tile_scale=tile_scale)
+            image = get_dissimilarity_index(year=year, roi_geom=roi_geom, collection=collection, ecosystem=ecosystem, background=background, scale=scale, reduce=reduce, tile_scale=tile_scale)
             min_val, max_val = 0, 1
             vis_params['palette'] = ['green', 'white', 'red']
 
-        # Dissimilarity Index (just background)
-        elif layer == 'di-background':
-            background = get_user_input(user_workspace.path, 'background', year)
-            samples = get_user_input(user_workspace.path, 'samples', year)
-            image = get_dissimilarity_index(year=year, roi_geom=roi_geom, mode='background', collection=collection, ecosystem=None, background=background, samples=samples, scale=scale, tile_scale=tile_scale)
-            min_val, max_val = 0, 1
-            vis_params['palette'] = ['green', 'white', 'red']
-    
     # Clip the image to the RoI
     image = image.clipToCollection(roi_collection)
 
@@ -510,247 +487,107 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
 
     return samples_collection    
 
-def get_classification_url(user_workspace: str, year: str, tile_scale: int) -> Tuple[str, str]:
+def get_classification_url(roi: dict, samples: dict, scale: int, model_name: str, method: str, year: str, window: int, reduce: int, tile_scale: int = 1, n_folds: int = 5, seed: int = 42) -> Tuple[str, str]:
     """
-    Get the URL for the classification made on a Landsat composite or AlphaEarth embeddings.
+    Get the URLs for the probability maps and classifications aggregated over N cross-validation folds.
     """
-
-    # Get the user input as a dictionary if it exists
-    user_dict = get_user_input(user_workspace.path, 'input')
-
-    # Get the RoI as a GeoJSON if it exists
-    roi = get_user_input(user_workspace.path, 'roi')
-
-    # Get the samples, ecosystem labels and background labels as GeoJSONs if they exist
-    samples = get_user_input(user_workspace.path, 'samples', year)
-    ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-    background = get_user_input(user_workspace.path, 'background', year)
-
-    # Check that all user input has been created
-    if user_dict and roi and ((ecosystem and background) or samples):
-
-        # Get the scale, model choice and method
-        scale = user_dict['scale']
-        model_name = user_dict['model']
-        method = user_dict['method'] 
-
-        # Get the assessment window
-        if user_dict.get(str(year), None) is None:
-            raise OSError("Please complete the 'Labelling' page before attempting mapping")
-        elif user_dict[str(year)].get('window', None) is None:
-            raise OSError("Please display an image at least once (to calculate the optimal assessment window) before attempting mapping")
-        else:
-            window = user_dict[str(year)]['window']
-        
-    else:
-        raise OSError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
-
-    # Check to see if the classification has already been made
-    prob_url = user_dict[str(year)].get('prob_url', None)
-    class_url = user_dict[str(year)].get('class_url', None)
-    if prob_url is None or class_url is None:
-
-        # Classify the ecosystem
-        if method == 'pixels':
-            mean_probabilities, _ = classify_ecosystem(roi=roi, 
-                                                    ecosystem=ecosystem, 
-                                                    background=background,
-                                                    samples=samples,
-                                                    year=year,
-                                                    window=window,
-                                                    tile_scale=tile_scale,
-                                                    scale=scale,
-                                                    model_name=model_name)
-        elif method == 'clusters':
-            mean_probabilities, _ = cluster_ecosystem(roi=roi, 
-                                                    ecosystem_geoms=ecosystem, 
-                                                    background_geoms=background,
-                                                    samples=samples,
-                                                    year=year,
-                                                    window=window,
-                                                    tile_scale=tile_scale,
-                                                    scale=scale,
-                                                    model_name=model_name)
-        else:
-            raise NotImplementedError("Chosen classification method not supported")
-        
-        # Threshold the mean probabilities to get the classification
-        classification = mean_probabilities.gte(0.5).toUint8()
-
-        # Get the tile urls for the classification and probabilities
-        prob_url = image_to_map_id(mean_probabilities, vis_params={'min': 0, 'max': 1, 'palette': ['#d7191c', '#fdae61', '#ffffc0', '#a6d96a', '#1a9641']})
-        class_url = image_to_map_id(classification.selfMask(), vis_params={'min': 0, 'max': 1, 'palette': ['#FDBB13']})
-
-        # Persist the classification url to the user input
-        user_dict[str(year)]['prob_url'] = prob_url
-        user_dict[str(year)]['class_url'] = class_url
-        add_user_input(user_workspace.path, user_dict, 'input')
-
-    return prob_url, class_url
-
-def generate_metrics(user_workspace: str, year: str, tile_scale: int) -> Tuple[str, float, float, float, float]:
-    """
-    Get the validation metrics and max importance variable.
-    """
-
-    # Get the user input as a dictionary if it exists
-    user_dict = get_user_input(user_workspace.path, 'input')
-
-    # Get the RoI as a GeoJSON if it exists
-    roi = get_user_input(user_workspace.path, 'roi')
-
-    # Get the samples, ecosystem labels and background labels as GeoJSONs if they exist
-    samples = get_user_input(user_workspace.path, 'samples', year)
-    ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-    background = get_user_input(user_workspace.path, 'background', year)
-
-    # Check that all user input has been created
-    if user_dict and roi and ((ecosystem and background) or samples):
-
-        # Get the scale, model choice and method
-        scale = user_dict['scale']
-        model_name = user_dict['model']
-        method = user_dict['method'] 
-
-        # Get the assessment window
-        if user_dict.get(str(year), None) is None:
-            raise OSError("Please complete the 'Labelling' page before attempting mapping")
-        elif user_dict[str(year)].get('window', None) is None:
-            raise OSError("Please display an image at least once (to calculate the optimal assessment window) before attempting mapping")
-        else:
-            window = user_dict[str(year)]['window']
-        
-    else:
-        raise OSError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
 
     # Classify the ecosystem
-    if method == 'pixels':
-        _, all_metrics = classify_ecosystem(roi=roi, 
-                                            ecosystem=ecosystem, 
-                                            background=background,
+    mean_probabilities, _ = classify_ecosystem(roi=roi,
                                             samples=samples,
                                             year=year,
                                             window=window,
-                                            tile_scale=tile_scale,
                                             scale=scale,
-                                            model_name=model_name)
-    elif method == 'clusters':
-        _, all_metrics = cluster_ecosystem(roi=roi, 
-                                        ecosystem=ecosystem, 
-                                        background=background,
+                                            model_name=model_name,
+                                            method=method,
+                                            reduce=reduce,
+                                            tile_scale=tile_scale,
+                                            n_folds=n_folds,
+                                            seed=seed)
+    
+    # Threshold the mean probabilities to get the classification
+    classification = mean_probabilities.gte(0.5).toUint8()
+
+    # Get the tile urls for the classification and probabilities
+    prob_url = image_to_map_id(mean_probabilities, vis_params={'min': 0, 'max': 1, 'palette': ['#d7191c', '#fdae61', '#ffffc0', '#a6d96a', '#1a9641']})
+    class_url = image_to_map_id(classification.selfMask(), vis_params={'min': 0, 'max': 1, 'palette': ['#FDBB13']})
+
+    return prob_url, class_url
+
+def generate_metrics(roi: dict, samples: dict, scale: int, model_name: str, method: str, year: str, window: int, reduce: int, tile_scale: int = 1, n_folds: int = 5, seed: int = 42) -> Tuple[str, float, float, float, float]:
+    """
+    Get the validation metrics over N cross-validation folds.
+    """
+
+    # Classify the ecosystem
+    _, all_metrics = classify_ecosystem(roi=roi,
                                         samples=samples,
                                         year=year,
                                         window=window,
-                                        tile_scale=tile_scale,
                                         scale=scale,
-                                        model_name=model_name)
-    else:
-        raise NotImplementedError("Chosen classification method not supported")
-        
+                                        model_name=model_name,
+                                        method=method,
+                                        reduce=reduce,
+                                        tile_scale=tile_scale,
+                                        n_folds=n_folds,
+                                        seed=seed)
+    
     # Calculate the precision (consumer's accuracy)
     mean_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    stdev_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-
+    
     # Calculate the recall (producer's accuracy)
     mean_R = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    stdev_R = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-
+    
     # Calculate the F1-score (harmonic mean between precision and recall)
     mean_F1 = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    stdev_F1 = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-
+    
     # Calculate the overall accuracy (TP + TN / TP + TN + FP + FN)
     mean_Acc = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    stdev_Acc = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+    
+    # If more than one CV fold was performed
+    if n_folds > 1 and n_folds <= 5:
 
-    # Collate the result into a single string
-    metrics_str = f"Precision: {mean_P:0.0f}+/-{stdev_P:0.0f}%, Recall: {mean_R:0.0f}+/-{stdev_R:0.0f}%, F1-score: {mean_F1:0.0f}+/-{stdev_F1:0.0f}%, Accuracy: {mean_Acc:0.0f}+/-{stdev_Acc:0.0f}%"
+        # Calculate the standard deviation of each metric
+        stdev_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_R = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_F1 = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_Acc = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
 
-    return metrics_str
+        return f"Precision: {mean_P:0.0f}+/-{stdev_P:0.0f}%, Recall: {mean_R:0.0f}+/-{stdev_R:0.0f}%, F1-score: {mean_F1:0.0f}+/-{stdev_F1:0.0f}%, Accuracy: {mean_Acc:0.0f}+/-{stdev_Acc:0.0f}%"
 
-def export_classification(user_workspace: str, user_name: str, year: str, tile_scale: int) -> Tuple[str, str, dict]:
+    elif n_folds == 1:
+
+        return f"Precision: {mean_P:0.0f}%, Recall: {mean_R:0.0f}%, F1-score: {mean_F1:0.0f}%, Accuracy: {mean_Acc:0.0f}%"
+
+    else:
+        raise ValueError("Number of folds should be between 1 and 5")
+
+def export_classification(user_name: str, roi: dict, samples: dict, scale: int, model_name: str, method: str, year: str, window: int, reduce: int, tile_scale: int = 1, n_folds: int = 5, seed: int = 42) -> Tuple[str, str, dict]:
     """
-    Export the classification to EcoCAT's Google Cloud bucket.
+    Export the final ecosystem map EcoCAT's Google Cloud bucket.
     """
     
-    # Get the user input as a dictionary if it exists
-    user_dict = get_user_input(user_workspace.path, 'input')
-
-    # Get the RoI as a GeoJSON if it exists
-    roi = get_user_input(user_workspace.path, 'roi')
-
-    # Get the samples, ecosystem labels and background labels as GeoJSONs if they exist
-    samples = get_user_input(user_workspace.path, 'samples', year)
-    ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-    background = get_user_input(user_workspace.path, 'background', year)
-
-    # Check that all user input has been created
-    if user_dict and roi and ((ecosystem and background) or samples):
-
-        # Get the scale, model choice and method
-        scale = user_dict['scale']
-        model_name = user_dict['model']
-        method = user_dict['method'] 
-
-        # Get the assessment window
-        if user_dict.get(str(year), None) is None:
-            raise OSError("Please complete the 'Labelling' page before attempting mapping")
-        elif user_dict[str(year)].get('window', None) is None:
-            raise OSError("Please display an image at least once (to calculate the optimal assessment window) before attempting mapping")
-        else:
-            window = user_dict[str(year)]['window']
-        
-    else:
-        raise OSError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
-
     # Classify the ecosystem
-    if method == 'pixels':
-        probabilities, _, train_matrix, val_matrix = classify_ecosystem(roi=roi, 
-                                                        ecosystem=ecosystem, 
-                                                        background=background,
-                                                        samples=samples,
-                                                        year=year,
-                                                        window=window,
-                                                        tile_scale=tile_scale,
-                                                        scale=scale,
-                                                        model_name=model_name)
-    elif method == 'clusters':
-        probabilities, _, train_matrix, val_matrix = cluster_ecosystem(roi=roi, 
-                                                        ecosystem=ecosystem, 
-                                                        background=background,
-                                                        samples=samples,
-                                                        year=year,
-                                                        window=window,
-                                                        tile_scale=tile_scale,
-                                                        scale=scale,
-                                                        model_name=model_name)
-    else:
-        raise NotImplementedError("Chosen classification method not supported")
-    
-    # Threshold the probability map
-    classification = probabilities.gte(0.5).toUint8().rename('ecosystem')
+    mean_probabilities, _ = classify_ecosystem(roi=roi,
+                                    samples=samples,
+                                    year=year,
+                                    window=window,
+                                    scale=scale,
+                                    model_name=model_name,
+                                    method=method,
+                                    reduce=reduce,
+                                    tile_scale=tile_scale,
+                                    n_folds=n_folds,
+                                    seed=seed)
+
+    # Threshold the mean probabilities to get the classification
+    classification = mean_probabilities.gte(0.5).toUint8().rename('ecosystem')
 
     # Set all masked pixels to zero
     classification = classification.unmask(0)
 
-    # Set some properties
-    val_matrix_arr = val_matrix.array()
-    val_TP = val_matrix_arr.get([1, 1])
-    val_FP = val_matrix_arr.get([0, 1])
-    val_TN = val_matrix_arr.get([0, 0])
-    val_FN = val_matrix_arr.get([1, 0])
-    start_year = int(year) - window if int(year) - window >= 1982 else 1982
-    end_year = int(year) + window if int(year) + window <= 2025 else 2025
-    classification = classification.set({'VALIDATION_TRUE_POS': val_TP,
-                                        'VALIDATION_FALSE_POS': val_FP,
-                                        'VALIDATION_TRUE_NEG': val_TN,
-                                        'VALIDATION_FALSE_NEG': val_FN,
-                                        'ASSESSMENT_YEAR' : int(year),
-                                        'ASSESSMENT_START_YEAR': int(start_year),
-                                        'ASSESSMENT_END_YEAR': int(end_year)})
-
     # Define the filename
-    file_name = f'classification_{user_name}_{year}_{method}_{model_name}_{scale}m'
+    file_name = f'classification_{user_name}_{year}_{scale}m'
     
     # Export the classification
     task = ee.batch.Export.image.toCloudStorage(image=classification,
@@ -768,7 +605,7 @@ def export_classification(user_workspace: str, user_name: str, year: str, tile_s
     # Start the export task
     task.start()
 
-    return task, file_name, classification.toDictionary().getInfo()
+    return task, file_name
 
 def get_task_status(user_dict: dict) -> str:
     """
