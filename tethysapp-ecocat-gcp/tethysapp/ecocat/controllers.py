@@ -799,15 +799,15 @@ def labelling(request, app_workspace, user_workspace):
             # If the user is going to the next page
             if 'next' in request.POST:
 
-                # Check that the ecosystem and background labels or training samples exist
-                missing_years = []
+                # Check that ecosystem and background labels exist for at least one year
+                labelled_years = []
                 user_files = os.listdir(user_workspace.path)
                 for y in user_dict['years']:
-                    if not ((f'ecosystem_labels_{y}.geojson' in user_files and f'background_labels_{y}.geojson' in user_files) or f'samples_{y}.geojson' in user_files):
-                        missing_years.append(str(y))
-                if len(missing_years) > 0:
-                    raise KeyError(f"Missing ecosystem and background labels (or re-used training data) for {', '.join(sorted(missing_years))}")
-
+                    if f'ecosystem_labels_{y}.geojson' in user_files and f'background_labels_{y}.geojson' in user_files:
+                        labelled_years.append(str(y))
+                if len(labelled_years) == 0:
+                    raise KeyError(f"Please fully label at least one assessment year in the 'Labelling' page before attempting mapping")
+                
                 # Reset the selected year and class
                 if user_dict.get('selection', None) is not None:
                     user_dict.pop('selection')
@@ -1028,8 +1028,8 @@ def mapping(request, app_workspace, user_workspace):
     Controller for the 'Mapping' page.
     """
 
-    # Initialise the default year, layer choice and sample creation choice
-    year = layer = samples = window = None
+    # Initialise the default year and layer choice
+    year = layer = None
 
     # Initialise the samples placeholder
     samples_placeholder = "Select a method"
@@ -1063,14 +1063,14 @@ def mapping(request, app_workspace, user_workspace):
         # Check that all user input has been created
         if user_dict and roi:
             
-            # Check that the ecosystem and background labels or training samples exist
+            # Check that ecosystem and background labels exist for at least one year
             labelled_years = []
             user_files = os.listdir(user_workspace.path)
             for y in user_dict['years']:
                 if f'ecosystem_labels_{y}.geojson' in user_files and f'background_labels_{y}.geojson' in user_files:
                     labelled_years.append(str(y))
             if len(labelled_years) == 0:
-                raise KeyError(f"Please complete the 'Labelling' page before attempting mapping")
+                raise KeyError(f"Please fully label at least one assessment year in the 'Labelling' page before attempting mapping")
 
             # Create the layer options based on the selected assessment years
             year_options = [(year, year) for year in user_dict['years']]
@@ -1078,7 +1078,8 @@ def mapping(request, app_workspace, user_workspace):
             # Set the default year if only one year chosen
             if len(year_options) == 1:
                 year = user_dict['years'][0]
-                samples_options.append((f"Generate dataset for {year}", year))
+                if year in labelled_years:
+                    samples_options.append((f"Generate dataset for {year}", year))
 
             # Reset the selected year and class
             if user_dict.get('selection', None) is not None:
@@ -1120,7 +1121,6 @@ def mapping(request, app_workspace, user_workspace):
             # Get the layer and year choices
             layer = request.POST.get('layer', None)
             year = request.POST.get('year', None)
-            samples = request.POST.get('samples', None)
 
             # If a year is chosen
             if year:
@@ -1129,7 +1129,8 @@ def mapping(request, app_workspace, user_workspace):
                 if len(year_options) > 1:
 
                     # Add an option to generate new samples for this year
-                    samples_options.append((f"Generate dataset for {year}", year))
+                    if year in labelled_years:
+                        samples_options.append((f"Generate dataset for {year}", year))
 
                     # Add options to reuse samples from other years where they exist
                     samples_options.extend([(f"Reuse dataset from {y}", y) for y in user_dict['years'] if f'samples_{y}.geojson' in user_files and y != year])
@@ -1158,74 +1159,6 @@ def mapping(request, app_workspace, user_workspace):
         
                             # Display the number of samples as the placeholder
                             samples_placeholder = f"{n_samples} samples for {year}"
-
-            # If training/validation samples should be generated
-            if 'generate' in request.POST:
-
-                # Check that a year was chosen
-                if year:
-
-                    # Check that the sample generation choice was made
-                    if samples:
-
-                        # If new samples should be generated
-                        if samples == year:
-
-                            # Read in ecosystem and background labels
-                            if f'ecosystem_labels_{year}.geojson' in user_files and f'background_labels_{year}.geojson' in user_files:
-
-                                # Read in the ecosystem and background labels
-                                ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
-                                background = get_user_input(user_workspace.path, 'background', year)
-
-                                # Get the window for this year
-                                try:
-                                    window = user_dict[str(year)]['window']
-                                except:
-                                    raise ValueError("Please display some optical satellite data (e.g. visible bands or spectral indices) to calculate the optimal assessment window")   
-
-                                # Get the samples as a FeatureCollection
-                                samples_collection = get_samples_collection(year, roi, ecosystem, background, window, scale, spacing, reduce)
-
-                                # Persist samples as a GeoJSON
-                                add_user_input(user_workspace.path, samples_collection, 'samples', year)
-
-                                # Point to the samples GeoJSON in the user input
-                                if user_dict.get(str(year), None) is None:
-                                    user_dict[str(year)] = {}
-                                user_dict[str(year)]['samples'] = str(year)
-                                add_user_input(user_workspace.path, user_dict, 'input')
-
-                            else:
-                                samples_error = f"Please create labels for {year} to generate new samples"
-
-                        # If samples should be reused from another year
-                        elif samples != year:
-
-                            # Read in the samples for that year
-                            reused_samples = get_user_input(user_workspace.path, 'samples', samples)
-
-                            # Check that the training data source is consistent
-                            composite_bands = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
-                            samples_bands = reused_samples['features'][0]['properties'].keys()
-                            if (int(year) >= 2017 and not any([band in samples_bands for band in composite_bands])) or (int(year) < 2017 and any([band in samples_bands for band in composite_bands])):
-
-                                # Point to the samples GeoJSON in the user input
-                                if user_dict.get(str(year), None) is None:
-                                    user_dict[str(year)] = {}
-                                user_dict[str(year)]['samples'] = str(year)
-                                add_user_input(user_workspace.path, user_dict, 'input')
-
-                            else:
-                                samples_error = "Samples generated for a year between 1982-2016 or 2017-2025 can only be reused within that same period"
-                    else:
-                        samples_error = "Please choose how the training/validation samples should be generated for this assessment year"
-                else:
-                    year_error = "Please choose an assessment year"
-
-                # Raise errors
-                if year_error or samples_error:
-                    raise ValueError("Please fix errors")
 
     # Raise any errors
     except Exception as e:
@@ -2000,6 +1933,126 @@ def get_labelling_image(request, app_workspace, user_workspace):
 
         # Update the response data
         response_data.update({'success': True, 'url': url, 'min': min_val, 'max': max_val})
+
+    # Add an error message to the response data if an exception occurs
+    except Exception as e:
+        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+
+    return JsonResponse(response_data)
+
+@controller(url='mapping/get-classification', app_workspace=True, user_workspace=True)
+def get_samples(request, app_workspace, user_workspace):
+    """
+    Controller to handle training/validation samples generation in the 'Mapping' page.
+    """
+
+    # Initialize the response data
+    response_data = {'success': False}
+    
+    # Check for a POST request
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
+    try:
+        
+        # Try to get the year and sample generation method from the user
+        year = request.POST.get('year', None)
+        samples = request.POST.get('samples', None)
+
+        # Check that a year has been selected
+        if year is None or year == '':
+            raise ValueError("Please select a year from the drop-down menu to produce an ecosystem map that is correct as of the chosen assessment period")
+
+        # Check that the sample generation method was selected
+        if samples is None  or samples == '':
+            raise ValueError("Please choose how the training/validation samples should be generated for this assessment year")
+        
+        # Get the user's custom settings if they exist
+        if os.path.exists(os.path.join(user_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(user_workspace.path, 'settings')
+        elif os.path.exists(os.path.join(app_workspace.path, 'custom_settings.json')):
+            settings_dict = get_user_input(app_workspace.path, 'settings')
+        else:
+            raise OSError("Could not open the settings dictionary")
+        
+        # Get the current custom settings
+        scale = settings_dict.get('scale', None)
+        model_name = settings_dict.get('model', None)
+        method = settings_dict.get('method', None)
+        spacing = settings_dict.get('spacing', None)
+        reduce = settings_dict.get('reduce', None)
+        if scale is None or model_name is None or method is None or spacing is None or reduce is None:
+            raise ValueError("Could not retrieve all values from the custom settings dictionary")
+
+        # Get the user input as a dictionary if it exists
+        user_dict = get_user_input(user_workspace.path, 'input')
+
+        # Get the RoI as a GeoJSON if it exists
+        roi = get_user_input(user_workspace.path, 'roi')
+
+        # Check that the user input page has been completed
+        if user_dict is None or roi is None:
+            raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
+
+        # Check that the labelling page has been completed for this year
+        if user_dict.get(str(year), None) is None:
+            raise ValueError("Please complete the 'Labelling' page before attempting mapping")
+
+        # If new samples should be generated
+        if int(samples) == int(year):
+
+            # Read in the ecosystem and background labels, and samples if they exist
+            ecosystem = get_user_input(user_workspace.path, 'ecosystem', year)
+            background = get_user_input(user_workspace.path, 'background', year)
+            samples = get_user_input(user_workspace.path, 'samples', year)
+
+            # Don't remake the samples if they exist
+            if samples is not None:
+                raise ValueError(f"Samples have already been generated for {year}")
+
+            # Check that labels were produced
+            if ecosystem is None or background is None:
+                raise OSError(f"No ecosystem or background labels were found for {year}")
+
+            # Get the window for this year
+            window = user_dict[str(year)].get('window', None)
+            if window is None:
+                raise ValueError("Please display some optical satellite data (e.g. visible bands or spectral indices) to calculate the optimal assessment window")   
+
+            # Get the samples as a FeatureCollection
+            samples_collection = get_samples_collection(year, roi, ecosystem, background, window, scale, spacing, reduce)
+
+            # Persist samples as a GeoJSON
+            add_user_input(user_workspace.path, samples_collection, 'samples', year)
+
+            # Point to the samples GeoJSON in the user input
+            if user_dict.get(str(year), None) is None:
+                user_dict[str(year)] = {}
+            user_dict[str(year)]['samples'] = str(year)
+            add_user_input(user_workspace.path, user_dict, 'input')
+
+        # If samples should be reused from another year
+        elif int(samples) != int(year):
+
+            # Read in the samples for that year
+            reused_samples = get_user_input(user_workspace.path, 'samples', samples)
+
+            # Check that the training data source is consistent
+            composite_bands = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
+            samples_bands = reused_samples['features'][0]['properties'].keys()
+            if (int(year) >= 2017 and not any([band in samples_bands for band in composite_bands])) or (int(year) < 2017 and any([band in samples_bands for band in composite_bands])):
+
+                # Point to the samples GeoJSON in the user input
+                if user_dict.get(str(year), None) is None:
+                    user_dict[str(year)] = {}
+                user_dict[str(year)]['samples'] = str(year)
+                add_user_input(user_workspace.path, user_dict, 'input')
+
+            else:
+                raise ValueError("Samples generated for a year between 1982-2016 or 2017-2025 can only be reused within that same period")
+
+        # Update the response data
+        response_data.update({'success': True})
 
     # Add an error message to the response data if an exception occurs
     except Exception as e:

@@ -12,7 +12,7 @@ var MAPPING = (function() {
     var public_interface;
 
     // Selector variables
-    var m_year, m_layer, m_min_val, m_max_val;
+    var m_year, m_samples, m_layer, m_min_val, m_max_val;
 
     // Map variables
     var m_map, m_vis_layer, m_pr_layer, m_cl_layer;
@@ -22,7 +22,7 @@ var MAPPING = (function() {
     *************************************************************************/
     
     // Dataset select methods
-    var bind_controls, get_metrics, download_export, collect_data;
+    var bind_controls, get_samples, get_metrics, download_export, collect_data;
 
     // Layer methods
     var update_vis_map, update_vis_layer, create_vis_layer, clear_vis_layer;
@@ -58,14 +58,42 @@ var MAPPING = (function() {
             };
         });
 
+        // If the samples has been changed
+        $('#samples').on('change', function() {
+
+            // Get the new samples method
+            let samples = $('#samples').val();
+
+            // If the samples is now different to the previous one
+            if (samples !== m_samples) {
+
+                // Reassign the samples variable
+                m_samples = samples;
+
+                // Log the change to the console
+                console.log(`Samples Changed to: ${m_samples}`);
+
+            };
+        });
+
         // If the generate samples button is clicked
         $('generate').on('click', function() {
 
             // Check that the year has been provided
             if (m_year !== ''){
         
-                // Show the loading icon
-                $('#loader').addClass('show');
+                // Check that the sample generation method was provided
+                if (m_samples !== ''){
+
+                    // Generate samples
+                    get_samples();
+
+                    // Reload the page
+                    $('#overlay-form').submit()
+
+                } else {
+                    alert("Please select a method of generating training samples")
+                };
 
             } else {
                 alert("Please select a year before generating samples")
@@ -212,6 +240,82 @@ var MAPPING = (function() {
         };
     };
 
+    // Generate training and validation samples for this assessment year
+    get_samples = function() {
+
+        // Show the loading icon
+        $('#loader').addClass('show');
+
+        // Collect the user inputted values
+        let data = collect_data();
+
+        // Make the AJAX call
+        let xhr = $.ajax({
+            type: 'POST',
+            url: 'get-samples/',
+            dataType: 'json',
+            data: data,
+            timeout: 0
+        });
+
+        // Abort the AJAX call if another button is clicked
+        $('#year').on('change', function() {
+            xhr.abort();
+        });
+        $('#generate').on('click', function() {
+            xhr.abort();
+        });
+        $('#classify').on('click', function() {
+            xhr.abort();
+        });
+        $('#metrics').on('click', function() {
+            xhr.abort();
+        });
+        $('#load').on('click', function() {
+            xhr.abort();
+        });
+        $('#export').on('click', function() {
+            xhr.abort();
+        });
+        window.onload = function() {
+            xhr.abort();
+        };
+        window.onbeforeunload = function() {
+            xhr.abort();
+        };
+
+        // Check if the AJAX request was aborted
+        xhr.fail(function(jqXHR, textStatus) {
+            alert("Please try to wait for the tool to finish loading before clicking other buttons");
+            $('#loader').removeClass('show');
+        });
+
+        // Check the resonse from the AJAX call
+        xhr.done(function(response) {
+            
+            // If the response was successful
+            if (response.success) {
+
+                // Log the response to the console
+                console.log(response.success);
+            
+            // Otherwise, show an error message
+            } else {
+
+                console.log(response.error)
+                
+                // Otherwise, show an error message
+                alert(response.error);
+
+            };
+
+            // Remove the loading icon
+            $('#loader').removeClass('show');
+
+        });
+
+    };
+
     // Display the metrics on screen
     get_metrics = function() {
 
@@ -226,11 +330,15 @@ var MAPPING = (function() {
             type: 'POST',
             url: 'get-metrics/',
             dataType: 'json',
-            data: data
+            data: data,
+            timeout: 0
         });
 
         // Abort the AJAX call if another button is clicked
         $('#year').on('change', function() {
+            xhr.abort();
+        });
+        $('#generate').on('click', function() {
             xhr.abort();
         });
         $('#classify').on('click', function() {
@@ -301,11 +409,15 @@ var MAPPING = (function() {
             type: 'POST',
             url: 'get-download/',
             dataType: 'json',
-            data: data
+            data: data,
+            timeout: 0
         });
 
         // Abort the AJAX call if another button is clicked
         $('#year').on('change', function() {
+            xhr.abort();
+        });
+        $('#generate').on('click', function() {
             xhr.abort();
         });
         $('#classify').on('click', function() {
@@ -382,6 +494,7 @@ var MAPPING = (function() {
         let data = {
             year: m_year,
             layer: m_layer,
+            samples: m_samples,
             min: m_min_val,
             max: m_max_val
         };
@@ -406,11 +519,15 @@ var MAPPING = (function() {
             type: 'POST',
             url: 'get-classification-image/',
             dataType: 'json',
-            data: data
+            data: data,
+            timeout: 0
         });
 
         // Abort the AJAX call if another button is clicked
         $('#year').on('change', function() {
+            xhr.abort();
+        });
+        $('#generate').on('click', function() {
             xhr.abort();
         });
         $('#classify').on('click', function() {
@@ -504,11 +621,15 @@ var MAPPING = (function() {
             type: 'POST',
             url: 'get-classification/',
             dataType: 'json',
-            data: data
+            data: data,
+            timeout: 0
         });
 
         // Abort the AJAX call if another button is clicked
         $('#year').on('change', function() {
+            xhr.abort();
+        });
+        $('#generate').on('click', function() {
             xhr.abort();
         });
         $('#classify').on('click', function() {
@@ -908,6 +1029,9 @@ var MAPPING = (function() {
 
         // Initialise the year
         m_year = $('#year').val();
+
+        // Initialise the samples
+        m_samples = $('#samples').val();
 
         // Initialise the layer
         m_layer = $('#layer').val();
