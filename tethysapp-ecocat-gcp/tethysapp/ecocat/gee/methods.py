@@ -466,10 +466,6 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale)
     background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale)
 
-    # Assign the class label to each sample
-    ecosystem_samples = ecosystem_samples.map(lambda feat: feat.set('class', 1))
-    background_samples = background_samples.map(lambda feat: feat.set('class', 0))
-
     # Assign a validation fold to the samples, stratifying by class
     ecosystem_samples = ecosystem_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
     background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
@@ -479,13 +475,18 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     samples = samples_collection.getInfo()
 
     # Get a list of the predictors
-    if int(year) >= 2017:
-        predictors = [f'A{str(i).zfill(2)}' for i in range(64)].append('class')
-    elif int(year) < 2017:
-        predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope', 'class']
+    if int(year) >= 2017 and int(year) <= 2025:
+        predictors = [f'A{str(i).zfill(2)}' for i in range(64)]
+    elif int(year) >= 1982 and int(year) < 2017:
+        predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
+    else:
+        raise ValueError("Year should be between 1982 and 2025")
 
     # Convert the samples to a dataframe
-    samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
+    try:
+        samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
+    except:
+        raise ValueError(f"{predictors} {samples_collection.bandNames().getInfo()}")
 
     # Calculate VIF for each predictior
     vif_values = {col: variance_inflation_factor(samples_df[predictors].values, i) for i, col in enumerate(predictors)}
