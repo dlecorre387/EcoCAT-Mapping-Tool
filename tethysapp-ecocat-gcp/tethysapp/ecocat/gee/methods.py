@@ -471,29 +471,29 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
 
     # Get the samples as a client-side dictionary to be able to perform VIF
-    samples_collection = ecosystem_samples.merge(background_samples)
-    samples = samples_collection.getInfo()
+    samples_collection = ecosystem_samples.merge(background_samples).getInfo()
+    # samples = samples_collection
 
-    # Get a list of the predictors
-    if int(year) >= 2017 and int(year) <= 2025:
-        predictors = [f'A{str(i).zfill(2)}' for i in range(64)]
-    elif int(year) >= 1982 and int(year) < 2017:
-        predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
-    else:
-        raise ValueError("Year should be between 1982 and 2025")
+    # # Get a list of the predictors
+    # if int(year) >= 2017 and int(year) <= 2025:
+    #     predictors = [f'A{str(i).zfill(2)}' for i in range(64)]
+    # elif int(year) >= 1982 and int(year) < 2017:
+    #     predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
+    # else:
+    #     raise ValueError("Year should be between 1982 and 2025")
 
-    # Convert the samples to a dataframe
-    try:
-        samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
-    except:
-        raise ValueError(f"{predictors} {samples_collection.bandNames().getInfo()}")
+    # # Convert the samples to a dataframe
+    # try:
+    #     samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
+    # except:
+    #     raise ValueError(f"{predictors} {samples_collection.bandNames().getInfo()}")
 
-    # Calculate VIF for each predictior
-    vif_values = {col: variance_inflation_factor(samples_df[predictors].values, i) for i, col in enumerate(predictors)}
-    selected_predictors = [col for col, vif in vif_values.items() if vif < 5]
+    # # Calculate VIF for each predictior
+    # vif_values = {col: variance_inflation_factor(samples_df[predictors].values, i) for i, col in enumerate(predictors)}
+    # selected_predictors = [col for col, vif in vif_values.items() if vif < 5]
 
-    # Remove high VIF predictors (VIF > 5) from the samples
-    samples_collection = samples_collection.map(lambda feat: feat.select(selected_predictors)).getInfo()
+    # # Remove high VIF predictors (VIF > 5) from the samples
+    # samples_collection = samples_collection.map(lambda feat: feat.select(selected_predictors)).getInfo()
 
     return samples_collection    
 
