@@ -2064,7 +2064,7 @@ def get_samples(request, app_workspace, user_workspace):
 
     # Add an error message to the response data if an exception occurs
     except Exception as e:
-        response_data['error'] = f"{traceback.extract_tb()}\n{type(e).__name__}: {e}"
+        response_data['error'] = f"{traceback.format_exc()} {type(e).__name__}: {e}"
 
     return JsonResponse(response_data)
 
