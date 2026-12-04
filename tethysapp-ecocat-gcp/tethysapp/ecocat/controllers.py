@@ -1156,7 +1156,7 @@ def mapping(request, app_workspace, user_workspace):
                         if f'samples_{reused_year}.geojson' in user_files:
 
                             # Calculate total number of samples
-                            n_samples = len(get_user_input(user_workspace.path, 'samples', year)['features'])
+                            n_samples = len(get_user_input(user_workspace.path, 'samples', reused_year)['features'])
         
                             # Display the number of samples as the placeholder
                             samples_placeholder = f"{n_samples} samples for {year}"
@@ -1967,7 +1967,7 @@ def get_samples(request, app_workspace, user_workspace):
             raise ValueError("Please select a year from the drop-down menu to produce an ecosystem map that is correct as of the chosen assessment period")
 
         # Check that the sample generation method was selected
-        if samples is None  or samples == '':
+        if samples is None or samples == '':
             raise ValueError("Please choose how the training/validation samples should be generated for this assessment year")
         
         # Get the user's custom settings if they exist
