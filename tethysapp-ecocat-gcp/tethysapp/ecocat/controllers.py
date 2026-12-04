@@ -1,4 +1,5 @@
 import os
+import traceback
 from django.contrib import messages
 from django.http import JsonResponse, HttpResponseNotAllowed
 from pyproj import CRS
@@ -2063,7 +2064,7 @@ def get_samples(request, app_workspace, user_workspace):
 
     # Add an error message to the response data if an exception occurs
     except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+        response_data['error'] = f"{traceback.extract_tb()}\n{type(e).__name__}: {e}"
 
     return JsonResponse(response_data)
 
