@@ -1,6 +1,7 @@
 import ee
 import shapely
 from datetime import datetime as dt
+from geemap import ee_to_df
 from geojson import Point, Polygon, MultiPolygon, Feature, FeatureCollection
 from ee.ee_exception import EEException
 from pygbif import occurrences as occ
@@ -474,17 +475,20 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
 
     # Get the samples as a client-side dictionary to be able to perform VIF
-    samples_collection = ecosystem_samples.merge(background_samples).getInfo()
+    samples_collection = ecosystem_samples.merge(background_samples)
 
-    # Perform VIF to remove co-linear variables
-    predictors = [k for k in samples_collection['features'][0]['properties'].keys()]
-    vif_predictors = [variance_inflation_factor([feat['properties'][predictors[i]] for feat in samples_collection['features']], i) for i in range(len(predictors))]
+    # Convert the samples to a dataframe
+    samples_df = ee_to_df(samples_collection)
+
+    # Get a list of the predictors
+    predictors = samples_df.columns.tolist()
+
+    # Calculate VIF for each predictior
+    vif_values = {col: variance_inflation_factor(samples_df[predictors].values, i) for i, col in enumerate(predictors)}
+    selected_predictors = [col for col, vif in vif_values.items() if vif < 5]
 
     # Remove high VIF predictors (VIF > 5) from the samples
-    high_vif_predictors = [predictor for i, predictor in enumerate(predictors) if vif_predictors[i] >= 5]
-    for high_vif in high_vif_predictors:
-        for i in range(len(samples_collection['features'])):
-            samples_collection['features'][i]['properties'].pop(high_vif)
+    samples_collection = samples_collection.map(lambda feat: feat.select(selected_predictors)).getInfo()
 
     return samples_collection    
 

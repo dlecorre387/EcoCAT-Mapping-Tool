@@ -21,6 +21,7 @@ requirements:
     - pygbif
     - geopandas
     - statsmodels
+    - geemap
   npm:
 
 post:
