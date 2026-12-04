@@ -479,10 +479,12 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     samples = samples_collection.getInfo()
 
     # Get a list of the predictors
-    predictors = list(samples['features'][0]['properties'].keys())
+    if int(year) >= 2017:
+        predictors = [f'A{str(i).zfill(2)}' for i in range(64)].append('class')
+    elif int(year) < 2017:
+        predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope', 'class']
 
     # Convert the samples to a dataframe
-    # samples_df = ee_to_df(samples_collection)
     samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
 
     # Calculate VIF for each predictior
