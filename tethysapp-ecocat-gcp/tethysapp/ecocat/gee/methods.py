@@ -425,7 +425,7 @@ def get_image_url(roi: dict, year: str, layer: str, scale: int, reduce: int, win
 
     return url, window, min_str, max_str, warning
 
-def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: dict, window: int, scale: int, spacing: int, reduce: int, tile_scale: int, n_folds: int = 3, seed: int = 42) -> str:
+def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: dict, window: int, scale: int, spacing: int, reduce: int, tile_scale: int, n_folds: int = 5, seed: int = 42) -> str:
 
     # Convert the RoI and ecosystem labels to GEE FeatureCollections
     roi_collection = ee.FeatureCollection(roi)
@@ -441,6 +441,7 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
                                             roi_geom=roi_geom, 
                                             scale=scale,
                                             window=window, 
+                                            reduce=reduce,
                                             tile_scale=tile_scale)
 
     # If using AlphaEarth satellite embeddings as the training data

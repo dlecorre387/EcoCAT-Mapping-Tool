@@ -2019,7 +2019,15 @@ def get_samples(request, app_workspace, user_workspace):
                 raise ValueError("Please display some optical satellite data (e.g. visible bands or spectral indices) to calculate the optimal assessment window")   
 
             # Get the samples as a FeatureCollection
-            samples_collection = get_samples_collection(year, roi, ecosystem, background, window, scale, spacing, reduce)
+            samples_collection = get_samples_collection(year=year, 
+                                                        roi=roi, 
+                                                        ecosystem=ecosystem, 
+                                                        background=background, 
+                                                        window=window, 
+                                                        scale=scale, 
+                                                        spacing=spacing, 
+                                                        reduce=reduce,
+                                                        tile_scale=4)
 
             # Persist samples as a GeoJSON
             add_user_input(user_workspace.path, samples_collection, 'samples', year)
