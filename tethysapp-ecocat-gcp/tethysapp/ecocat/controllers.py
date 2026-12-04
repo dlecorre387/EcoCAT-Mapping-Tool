@@ -2056,7 +2056,7 @@ def get_samples(request, app_workspace, user_workspace):
                 # Point to the samples GeoJSON in the user input
                 if user_dict.get(str(year), None) is None:
                     user_dict[str(year)] = {}
-                user_dict[str(year)]['samples'] = str(year)
+                user_dict[str(year)]['samples'] = str(samples)
                 add_user_input(user_workspace.path, user_dict, 'input')
 
             else:
