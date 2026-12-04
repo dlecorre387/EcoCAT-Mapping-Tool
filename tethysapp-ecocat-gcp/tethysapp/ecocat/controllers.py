@@ -1146,13 +1146,13 @@ def mapping(request, app_workspace, user_workspace):
                     samples_placeholder = f"{n_samples} samples for {year}"
 
                 # Otherwise, if samples are being reused
-                elif user_dict.get(str(year), None):
+                elif user_dict.get(str(year), None) is not None:
 
                     # Find which year samples are being reused from
                     reused_year = user_dict[str(year)].get('samples', None)
 
                     # Check that the samples exist
-                    if reused_year:
+                    if reused_year is not None:
                         if f'samples_{reused_year}.geojson' in user_files:
 
                             # Calculate total number of samples
@@ -1160,6 +1160,9 @@ def mapping(request, app_workspace, user_workspace):
         
                             # Display the number of samples as the placeholder
                             samples_placeholder = f"{n_samples} samples for {year}"
+
+                        else:
+                            raise OSError(f"Could not find samples for {reused_year}")
 
     # Raise any errors
     except Exception as e:
@@ -1783,8 +1786,8 @@ def get_roi(request):
         response_data.update({'success': True, 'roi': geom})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -1831,8 +1834,8 @@ def get_labels(request, app_workspace, user_workspace):
         response_data.update({'success': True, 'labels': geom})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -1935,8 +1938,8 @@ def get_labelling_image(request, app_workspace, user_workspace):
         response_data.update({'success': True, 'url': url, 'min': min_val, 'max': max_val})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -1994,10 +1997,6 @@ def get_samples(request, app_workspace, user_workspace):
         if user_dict is None or roi is None:
             raise ValueError("Please complete the 'User Input' and 'Labelling' pages before attempting mapping")
 
-        # Check that the labelling page has been completed for this year
-        if user_dict.get(str(year), None) is None:
-            raise ValueError("Please complete the 'Labelling' page before attempting mapping")
-
         # If new samples should be generated
         if int(samples) == int(year):
 
@@ -2013,6 +2012,10 @@ def get_samples(request, app_workspace, user_workspace):
             # Check that labels were produced
             if ecosystem is None or background is None:
                 raise OSError(f"No ecosystem or background labels were found for {year}")
+            
+            # Check that the labelling page has been completed for this year
+            if user_dict.get(str(year), None) is None:
+                raise ValueError("Please display some optical satellite data (e.g. visible bands or spectral indices) to calculate the optimal assessment window")
 
             # Get the window for this year
             window = user_dict[str(year)].get('window', None)
@@ -2063,7 +2066,7 @@ def get_samples(request, app_workspace, user_workspace):
         response_data.update({'success': True})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
+    except Exception:
         response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
@@ -2156,8 +2159,8 @@ def get_classification(request, app_workspace, user_workspace):
         response_data.update({'success': True, 'prob_url': prob_url, 'class_url': class_url})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -2251,8 +2254,8 @@ def get_classification_image(request, app_workspace, user_workspace):
         response_data.update({'success': True, 'url': url, 'min': min_val, 'max': max_val})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -2333,8 +2336,8 @@ def get_metrics(request, app_workspace, user_workspace):
         response_data.update({'success': True, 'metrics': metrics_str})
 
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
@@ -2472,8 +2475,8 @@ def get_download(request, app_workspace, user_workspace):
             response_data.update({'success': True, 'url': export_url, 'warning': warning})
             
     # Add an error message to the response data if an exception occurs
-    except Exception as e:
-        response_data['error'] = f"Error ({type(e).__name__}): {e}"
+    except Exception:
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 
