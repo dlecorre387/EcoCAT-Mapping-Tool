@@ -477,7 +477,7 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     samples_collection = ecosystem_samples.merge(background_samples).getInfo()
 
     # Perform VIF to remove co-linear variables
-    predictors = list(samples_collection['features'][0]['properties'].keys())
+    predictors = [k for k in samples_collection['features'][0]['properties'].keys()]
     vif_predictors = [variance_inflation_factor([feat['properties'][predictors[i]] for feat in samples_collection['features']], i) for i in range(len(predictors))]
 
     # Remove high VIF predictors (VIF > 5) from the samples
