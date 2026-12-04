@@ -2047,7 +2047,7 @@ def get_samples(request, app_workspace, user_workspace):
 
             # Check that the training data source is consistent
             composite_bands = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
-            samples_bands = reused_samples['features'][0]['properties'].keys()
+            samples_bands = list(reused_samples['features'][0]['properties'].keys())
             if (int(year) >= 2017 and not any([band in samples_bands for band in composite_bands])) or (int(year) < 2017 and any([band in samples_bands for band in composite_bands])):
 
                 # Point to the samples GeoJSON in the user input
@@ -2064,7 +2064,7 @@ def get_samples(request, app_workspace, user_workspace):
 
     # Add an error message to the response data if an exception occurs
     except Exception as e:
-        response_data['error'] = f"{traceback.format_exc()} {type(e).__name__}: {e}"
+        response_data['error'] = f"{traceback.format_exc()}"
 
     return JsonResponse(response_data)
 

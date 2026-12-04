@@ -1,7 +1,7 @@
 import ee
+import pandas as pd
 import shapely
 from datetime import datetime as dt
-from geemap import ee_to_df
 from geojson import Point, Polygon, MultiPolygon, Feature, FeatureCollection
 from ee.ee_exception import EEException
 from pygbif import occurrences as occ
@@ -476,12 +476,14 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
 
     # Get the samples as a client-side dictionary to be able to perform VIF
     samples_collection = ecosystem_samples.merge(background_samples)
-
-    # Convert the samples to a dataframe
-    samples_df = ee_to_df(samples_collection)
+    samples = samples_collection.getInfo()
 
     # Get a list of the predictors
-    predictors = samples_df.columns.tolist()
+    predictors = list(samples['features'][0]['properties'].keys())
+
+    # Convert the samples to a dataframe
+    # samples_df = ee_to_df(samples_collection)
+    samples_df = pd.DataFrame([sample['properties'] for sample in samples['features']])[predictors]
 
     # Calculate VIF for each predictior
     vif_values = {col: variance_inflation_factor(samples_df[predictors].values, i) for i, col in enumerate(predictors)}
