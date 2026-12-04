@@ -88,9 +88,6 @@ var MAPPING = (function() {
                     // Generate samples
                     get_samples();
 
-                    // Reload the page
-                    $('#overlay-form').submit()
-
                 } else {
                     alert("Please select a method of generating training samples")
                 };
