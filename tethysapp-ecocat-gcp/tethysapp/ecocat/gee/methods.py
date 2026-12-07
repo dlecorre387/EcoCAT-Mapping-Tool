@@ -463,13 +463,27 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     background_collection = ee.FeatureCollection(background)
 
     # If the ecosystem was labelled using points
-    ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale)
-    background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale)
+    ecosystem_samples = training_data.sampleRegions(collection=ecosystem_collection, tileScale=tile_scale, geometries=True)
+    background_samples = training_data.sampleRegions(collection=background_collection, tileScale=tile_scale, geometries=True)
 
     # Assign a validation fold to the samples, stratifying by class
     ecosystem_samples = ecosystem_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
     background_samples = background_samples.randomColumn(seed=seed).map(lambda feat: feat.set('fold', ee.Number(feat.get('random')).multiply(n_folds).floor()))
 
+    # Assign the class label to each sample
+    ecosystem_samples = ecosystem_samples.map(lambda feat: feat.set('class', 1))
+    background_samples = background_samples.map(lambda feat: feat.set('class', 0))
+
+    # Filter out any non-essential properties
+    if int(year) >= 2017 and int(year) <= 2025:
+        predictors = [f'A{str(i).zfill(2)}' for i in range(64)]
+    elif int(year) >= 1982 and int(year) < 2017:
+        predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
+    else:
+        raise ValueError("Year should be between 1982 and 2025")
+    ecosystem_samples = ecosystem_samples.select(predictors.extend(['fold', 'class']))
+    background_samples = background_samples.select(predictors.extend(['fold', 'class']))
+    
     # Get the samples as a client-side dictionary to be able to perform VIF
     samples_collection = ecosystem_samples.merge(background_samples).getInfo()
     # samples = samples_collection
