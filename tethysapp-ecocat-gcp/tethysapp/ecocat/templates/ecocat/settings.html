@@ -78,6 +78,15 @@
         accuracy of the reduction operation.</p>
     {% gizmo reduce_input %}
 
+    <ul>
+        <li>Number of Cross-Validation Folds</li>
+    </ul>
+    <p>Cross-validation (CV) is the process of training multiple machine learning models on different combinations of your training and validation dataset. This means that for five 
+        CV folds with a 4:1 split between training and validation, a different 20% of the total data points will be used for validating the model accuracy in each fold. The EcoCAT 
+        Mapping Tool uses CV to improve the reliability in the final ecosystem maps. However, the option to change the number of CV folds is available in situations where the RoI 
+        is too large or sufficiently small that it can be decreased or increased, respectively.</p>
+    {% gizmo folds_input %}
+
     <form id="settings-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
     </form>

@@ -26,24 +26,7 @@ class App(TethysAppBase):
         high_res_enabled = Permission(name='high_res_enabled', description='Can set a sub-100m map scale')
         time_series_enabled = Permission(name='time_series_enabled', description='Can do time-series assessments')
         wgsrpd_enabled = Permission(name='wgsrpd_enabled', description='Can use the WGSRPD Botanical Countries dataset as a source of RoI')
-        admin = PermissionGroup(name='admins', permissions=(export_enabled, high_res_enabled, time_series_enabled, wgsrpd_enabled))
+        cluster_enabled = Permission(name='cluster_enabled', description='Can use SNIC clustering to classify segments of the RoI, as opposed to individual pixels')
+        admin = PermissionGroup(name='admins', permissions=(export_enabled, high_res_enabled, time_series_enabled, wgsrpd_enabled, cluster_enabled))
 
         return (admin,)
-
-    def custom_settings(self):
-        """
-        Custom settings for various advanced user inputs.
-        """
-
-        custom_setting = (
-                        CustomSetting(name='model', 
-                                    type=CustomSetting.TYPE_STRING, 
-                                    description='Model to use for ecosystem classification (Random Forest = RF, k-NN = kNN, Support Vector Machine = SVM, Classification and Regression Trees = CART)',
-                                    default='RF'),
-                        CustomSetting(name='method', 
-                                    type=CustomSetting.TYPE_STRING, 
-                                    description='Method of classification (classify individual pixel values = pixels, or classify aggregated cluster statistics = clusters)',
-                                    default='pixels')
-                        )
-        
-        return custom_setting

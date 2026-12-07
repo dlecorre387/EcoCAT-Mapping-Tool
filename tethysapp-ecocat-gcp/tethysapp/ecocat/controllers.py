@@ -1508,10 +1508,10 @@ def settings(request, app_workspace, user_workspace):
     """
 
     # Initialise the default values for each input field
-    default_incrs = default_outcrs = default_outformat = default_scale = default_model = default_method = default_spacing = default_reduce = None
+    default_incrs = default_outcrs = default_outformat = default_scale = default_model = default_method = default_spacing = default_reduce = default_folds = None
 
     # Initialise the errors for displaying above the selector
-    incrs_error = outcrs_error = outformat_error = scale_error = model_error = method_error = spacing_error = reduce_error = ""
+    incrs_error = outcrs_error = outformat_error = scale_error = model_error = method_error = spacing_error = reduce_error = folds_error = ""
 
     try:
 
@@ -1532,6 +1532,7 @@ def settings(request, app_workspace, user_workspace):
         default_method = settings_dict.get('method', None)
         default_spacing = settings_dict.get('spacing', None)
         default_reduce = settings_dict.get('reduce', None)
+        default_folds = settings_dict.get('folds', None)
 
         # Define the minimum selectable map scale based on user permissions
         if has_permission(request, 'high_res_enabled'):
@@ -1551,9 +1552,9 @@ def settings(request, app_workspace, user_workspace):
                 outformat = request.POST.get('outformat', None)
                 scale = request.POST.get('scale', None)
                 model = request.POST.get('model', None)
-                method = request.POST.get('method', None)
                 spacing = request.POST.get('spacing', None)
                 reduce = request.POST.get('reduce', None)
+                folds = request.POST.get('folds', None)
 
                 # Verify the input CRS
                 try:
@@ -1579,7 +1580,15 @@ def settings(request, app_workspace, user_workspace):
                 try: 
                     scale = int(scale)
                     if scale >= 10 and scale <= 1000:
-                        default_scale = scale
+                        roi = get_user_input(user_workspace.path, 'roi')
+                        if roi is not None:
+                            n_pixels = check_area(roi, scale)
+                            if n_pixels > 5e7:
+                                scale_error = f"There are too many pixels within the chosen Region of Interest (RoI). Please use a smaller RoI, or increase the map scale (recommended value for this RoI: {np.ceil(np.sqrt(calculate_area(roi) / 5e7) / 100) * 100:0.0f})"
+                            else:
+                                default_scale = scale
+                        else:
+                            default_scale = scale
                     else:
                         scale_error = "Map scale must be between 10 and 1000"
                 except:
@@ -1592,10 +1601,12 @@ def settings(request, app_workspace, user_workspace):
                     model_error = "Invalid model architecture"
 
                 # Verify the method
-                if method in ['clusters', 'pixels']:
-                    default_method = method
-                else:
-                    method_error = "Invalid classification method"
+                if has_permission(request, 'cluster_enabled'):
+                    method = request.POST.get('method', None)
+                    if method in ['clusters', 'pixels']:
+                        default_method = method
+                    else:
+                        method_error = "Invalid classification method"
 
                 # Verify the spacing factor
                 try: 
@@ -1617,6 +1628,31 @@ def settings(request, app_workspace, user_workspace):
                 except:
                     reduce_error = "Reduction operation factor should be an integer value"
 
+                # Verify the number of CV folds
+                try:
+                    folds = int(folds)
+                    if folds in [1, 5, 10]:
+                        default_folds = folds
+                    else:
+                        folds_error = "Number of cross-validation folds should be one of 1 (i.e. no CV), 5, 10"
+                except:
+                    folds_error = "Number of folds should be an integer value"
+
+                # Remove the classification info from the user input if it exists
+                user_dict = get_user_input(user_workspace.path, 'input')
+                if user_dict is not None:
+                    for year in user_dict['years']:
+                        user_dict.pop(str(year))
+                    add_user_input(user_workspace.path, user_dict, 'input')
+                
+                # Remove the samples if they exist
+                user_files = os.listdir(user_workspace.path)
+                for file in user_files:
+                    if file.starts_with('samples'):
+                        samples_path = os.path.join(user_workspace.path, file)
+                        if os.path.exists(samples_path):
+                            os.remove(samples_path)
+
                 # Update the custom settings JSON file
                 settings_dict = {'outformat': default_outformat,
                                 'incrs': default_incrs,
@@ -1625,7 +1661,8 @@ def settings(request, app_workspace, user_workspace):
                                 'model': default_model,
                                 'method': default_method,
                                 'spacing': default_spacing,
-                                'reduce': default_reduce}
+                                'reduce': default_reduce,
+                                'folds': default_folds}
                 add_user_input(user_workspace.path, settings_dict, 'settings')
 
             # If the default settings are to be restored
@@ -1696,6 +1733,7 @@ def settings(request, app_workspace, user_workspace):
                             options=[("Classifying individual pixels (recommended)", 'pixels'), ("Classifying SNIC clusters", 'clusters')],
                             initial=default_method,
                             error=method_error,
+                            disabled=not has_permission(request, 'cluster_enabled'),
                             attributes={'form': 'settings-form'})
 
     # Range slider for training data sampling spacing factor
@@ -1716,6 +1754,14 @@ def settings(request, app_workspace, user_workspace):
                             initial=default_reduce,
                             step=1,
                             error=reduce_error,
+                            attributes={'form': 'settings-form'})
+
+    # Select options for the number of cross-validation folds
+    folds_input = SelectInput(name='folds',
+                            display_text="",
+                            options=[("No cross-validation", 1), ("5-fold cross-validation", 5), ("10-fold cross-validation", 10)],
+                            initial=default_folds,
+                            error=folds_error,
                             attributes={'form': 'settings-form'})
     
     # Button to restore all default custom settings
@@ -1745,6 +1791,7 @@ def settings(request, app_workspace, user_workspace):
             'method_input': method_input,
             'spacing_input': spacing_input,
             'reduce_input': reduce_input,
+            'folds_input': folds_input,
             'restore_button': restore_button,
             'save_button': save_button}
 
@@ -2106,7 +2153,8 @@ def get_classification(request, app_workspace, user_workspace):
         model_name = settings_dict.get('model', None)
         method = settings_dict.get('method', None)
         reduce = settings_dict.get('reduce', None)
-        if scale is None or model_name is None or method is None or reduce is None:
+        folds = settings_dict.get('folds', None)
+        if scale is None or model_name is None or method is None or reduce is None or folds is None:
             raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
         # Get the user input as a dictionary if it exists
@@ -2148,6 +2196,7 @@ def get_classification(request, app_workspace, user_workspace):
                                                         year=year,
                                                         window=window,
                                                         reduce=reduce,
+                                                        n_folds=folds,
                                                         tile_scale=4)
 
             # Persist the classification url to the user input
@@ -2293,7 +2342,8 @@ def get_metrics(request, app_workspace, user_workspace):
         model_name = settings_dict.get('model', None)
         method = settings_dict.get('method', None)
         reduce = settings_dict.get('reduce', None)
-        if scale is None or model_name is None or method is None or reduce is None:
+        folds = settings_dict.get('folds', None)
+        if scale is None or model_name is None or method is None or reduce is None or folds is None:
             raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
         # Get the user input as a dictionary if it exists
@@ -2330,6 +2380,7 @@ def get_metrics(request, app_workspace, user_workspace):
                                     year=year,
                                     window=window,
                                     reduce=reduce,
+                                    n_folds=folds,
                                     tile_scale=4)
 
         # Update the response data
@@ -2384,7 +2435,8 @@ def get_download(request, app_workspace, user_workspace):
         model_name = settings_dict.get('model', None)
         method = settings_dict.get('method', None)
         reduce = settings_dict.get('reduce', None)
-        if scale is None or model_name is None or method is None or reduce is None:
+        folds = settings_dict.get('folds', None)
+        if scale is None or model_name is None or method is None or reduce is None or folds is None:
             raise ValueError("Could not retrieve all values from the custom settings dictionary")
 
         # Get the user input as a dictionary if it exists
@@ -2456,6 +2508,7 @@ def get_download(request, app_workspace, user_workspace):
                                                     year=year,
                                                     window=window,
                                                     reduce=reduce,
+                                                    n_folds=folds,
                                                     tile_scale=4)
 
             # Get the task operation name
