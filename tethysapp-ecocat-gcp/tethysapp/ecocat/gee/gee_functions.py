@@ -153,7 +153,7 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
         # Remove the cluster band from the SNIC output
         training_data = snic.select(snic.bandNames().removeAll(ee.List(['clusters', 'seeds']))).rename(predictors)
 
-    # If CV folds are chosen
+    # If cross-validation is chosen
     if n_folds > 1:
 
         # Store the probabilities and metrics as lists
@@ -206,6 +206,7 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
         
         return mean_probabilities, all_metrics
 
+    # If no cross-validation is chosen
     elif n_folds == 1:
 
         # Split the samples into train and validation sets
@@ -231,7 +232,6 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
 
         # Collate the validation metrics
         metrics = ee.Feature(None, {
-            'fold': fold,
             'accuracy': val_matrix.accuracy(),
             'precision': val_matrix.consumersAccuracy().get([0, 1]),
             'recall': val_matrix.producersAccuracy().get([1, 0]),
