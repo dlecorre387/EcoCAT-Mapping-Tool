@@ -356,8 +356,8 @@ def input(request, app_workspace, user_workspace):
                     raise OSError("Not all user input has been submitted yet")
 
     # Raise any errors as a message
-    except Exception as e:
-        messages.error(request, f"Error: '{type(e).__name__}: {e}'")
+    except Exception:
+        messages.error(request, f"{traceback.format_exc()}")
 
     # Set the drawing options for the map
     drawing_options = MVDraw(controls=['Pan', 'Modify', 'Delete', 'Move', 'Polygon', 'Box'],
@@ -837,8 +837,8 @@ def labelling(request, app_workspace, user_workspace):
             default_class_name = class_name
 
     # Raise any errors
-    except Exception as e:
-        messages.error(request, f"{type(e).__name__}: {e}")
+    except Exception:
+        messages.error(request, f"{traceback.format_exc()}")
 
     # If the ecosystem is being labelled
     if default_class_name == 'ecosystem':
@@ -1180,8 +1180,8 @@ def mapping(request, app_workspace, user_workspace):
                             raise OSError(f"Could not find samples for {reused_year}")
 
     # Raise any errors
-    except Exception as e:
-        messages.error(request, f"Error: '{type(e).__name__}: {e}'")
+    except Exception:
+        messages.error(request, f"{traceback.format_exc()}")
 
     # Map view for displaying the classification results and overlays
     map_view = MapView(height='100%',
@@ -1657,7 +1657,7 @@ def settings(request, app_workspace, user_workspace):
                 user_dict = get_user_input(user_workspace.path, 'input')
                 if user_dict is not None:
                     for year in user_dict['years']:
-                        if user_dict.get(str(year), None) is not None:
+                        if user_dict.get(str(year), None):
                             user_dict.pop(str(year))
                     add_user_input(user_workspace.path, user_dict, 'input')
                 
@@ -1701,8 +1701,8 @@ def settings(request, app_workspace, user_workspace):
                 default_folds = settings_dict['folds']
 
     # Raise any errors as a message
-    except Exception as e:
-        messages.error(request, f"Error: '{type(e).__name__}: {e}'")
+    except Exception:
+        messages.error(request, f"{traceback.format_exc()}")
 
     # Select options for the output file format when downloading vector data
     outformat_input = SelectInput(name='outformat',
