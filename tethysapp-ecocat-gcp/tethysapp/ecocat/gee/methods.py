@@ -481,7 +481,7 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
         predictors = ['R', 'G', 'B', 'NDVI_med', 'NDVI_std', 'EVI_med', 'EVI_std', 'SAVI_med', 'SAVI_std', 'NDMI_med', 'NDMI_std', 'NDWI_med', 'NDBI_med', 'elevation', 'slope']
     else:
         raise ValueError("Year should be between 1982 and 2025")
-    predictors = predictors.extend(['fold', 'class'])
+    predictors = predictors + ['fold', 'class']
     ecosystem_samples = ecosystem_samples.map(lambda feat: feat.select(predictors))
     background_samples = background_samples.map(lambda feat: feat.select(predictors))
     
