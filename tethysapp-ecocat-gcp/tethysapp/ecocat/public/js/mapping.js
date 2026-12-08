@@ -927,9 +927,9 @@ var MAPPING = (function() {
         // Credit the training data according to the assessment year
         var credit;
         if (m_year >= 2017){
-            credit = 'The AlphaEarth Foundations Satellite Embedding <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL" target="_blank">dataset</a> is produced by Google and Google DeepMind'
+            credit = 'Derived from the AlphaEarth Foundations Satellite Embedding <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL" target="_blank">dataset</a> produced by Google and Google DeepMind.'
         } else if (m_year < 2017) {
-            credit = 'Landsat data courtesy of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>). FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>)'
+            credit = 'Derived from Landsat data courtesys of the U.S. Geological Survey (accessed from <a href="https://earthengine.google.com" target="_blank">Google Earth Engine</a>). FABDEM (<a href="https://doi.org/10.1088/1748-9326/ac4d4f" target="_blank">Hawker et al., 2022</a>).'
         };
 
         // Create the tile source

@@ -1658,7 +1658,7 @@ def settings(request, app_workspace, user_workspace):
                 # Remove the samples if they exist
                 user_files = os.listdir(user_workspace.path)
                 for file in user_files:
-                    if file.starts_with('samples'):
+                    if file.startswith('samples'):
                         samples_path = os.path.join(user_workspace.path, file)
                         if os.path.exists(samples_path):
                             os.remove(samples_path)
