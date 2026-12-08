@@ -561,32 +561,64 @@ def generate_metrics(roi: dict, samples: dict, scale: int, model_name: str, meth
                                         n_folds=n_folds,
                                         seed=seed)
     
-    # Calculate the precision (consumer's accuracy)
-    mean_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    
-    # Calculate the recall (producer's accuracy)
-    mean_R = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    
-    # Calculate the F1-score (harmonic mean between precision and recall)
-    mean_F1 = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    
-    # Calculate the overall accuracy (TP + TN / TP + TN + FP + FN)
-    mean_Acc = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
-    
     # If more than one CV fold was performed
     if n_folds > 1 and n_folds <= 5:
 
+        # Calculate the precision (consumer's accuracy)
+        mean_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.mean()).getInfo()
+        
+        # Calculate the recall (producer's accuracy)
+        mean_R = 100 * all_metrics.aggregate_array('recall').reduce(reducer=ee.Reducer.mean()).getInfo()
+        
+        # Calculate the F1-score (harmonic mean between precision and recall)
+        mean_F1 = 100 * all_metrics.aggregate_array('f1_score').reduce(reducer=ee.Reducer.mean()).getInfo()
+        
+        # Calculate the overall accuracy (TP + TN / TP + TN + FP + FN)
+        mean_Acc = 100 * all_metrics.aggregate_array('accuracy').reduce(reducer=ee.Reducer.mean()).getInfo()
+    
         # Calculate the standard deviation of each metric
         stdev_P = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-        stdev_R = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-        stdev_F1 = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
-        stdev_Acc = 100 * all_metrics.aggregate_array('precision').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_R = 100 * all_metrics.aggregate_array('recall').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_F1 = 100 * all_metrics.aggregate_array('f1_score').reduce(reducer=ee.Reducer.stdDev()).getInfo()
+        stdev_Acc = 100 * all_metrics.aggregate_array('accuracy').reduce(reducer=ee.Reducer.stdDev()).getInfo()
 
-        return f"Precision: {mean_P:0.0f}+/-{stdev_P:0.0f}%, Recall: {mean_R:0.0f}+/-{stdev_R:0.0f}%, F1-score: {mean_F1:0.0f}+/-{stdev_F1:0.0f}%, Accuracy: {mean_Acc:0.0f}+/-{stdev_Acc:0.0f}%"
+        return f"""
+            Precision (Proportion of predicted ecosystem pixels that were correctly classified)
+            Mean: {mean_P:0.0f}%
+            Standard Deviation: {stdev_P:0.0f}%
+            
+            Recall (Proportion of genuine ecosystem pixels that were correctly classified)
+            Mean: {mean_R:0.0f}%
+            Standard Deviation: {stdev_R:0.0f}%
+            
+            F1-score (Harmonic mean between precision and recall)
+            Mean: {mean_F1:0.0f}%
+            Standard Deviation: {stdev_F1:0.0f}%
+            
+            Accuracy (Proportion of all pixels within the RoI that were correctly classified)
+            Mean: {mean_Acc:0.0f}%
+            Standard Deviation: {stdev_Acc:0.0f}%
+            """
 
+    # If only one fold was performed    
     elif n_folds == 1:
 
-        return f"Precision: {mean_P:0.0f}%, Recall: {mean_R:0.0f}%, F1-score: {mean_F1:0.0f}%, Accuracy: {mean_Acc:0.0f}%"
+        # Get the metrics
+        mean_P = 100 * all_metrics.get('precision').getInfo()
+        mean_R = 100 * all_metrics.get('recall').getInfo()
+        mean_F1 = 100 * all_metrics.get('f1_score').getInfo()
+        mean_Acc = 100 * all_metrics.get('accuracy').getInfo()
+    
+        return f"""
+            Precision (Proportion of predicted ecosystem pixels that were correctly classified)
+            {mean_P:0.0f}%
+            Recall (Proportion of genuine ecosystem pixels that were correctly classified)
+            {mean_R:0.0f}%
+            F1-score (Harmonic mean between precision and recall)
+            {mean_F1:0.0f}%
+            Accuracy Accuracy (Proportion of all pixels within the RoI that were correctly classified)
+            {mean_Acc:0.0f}%
+            """
 
     else:
         raise ValueError("Number of folds should be between 1 and 5")

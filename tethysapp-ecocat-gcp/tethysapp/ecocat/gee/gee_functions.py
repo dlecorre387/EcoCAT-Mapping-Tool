@@ -153,15 +153,64 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
         # Remove the cluster band from the SNIC output
         training_data = snic.select(snic.bandNames().removeAll(ee.List(['clusters', 'seeds']))).rename(predictors)
 
-    # Loop over all cross-validation folds
-    all_probabilies = []
-    all_metrics = []
-    for fold in range(n_folds):
+    # If CV folds are chosen
+    if n_folds > 1:
+
+        # Store the probabilities and metrics as lists
+        all_probabilies = []
+        all_metrics = []
+
+        # Loop over all cross-validation folds
+        for fold in range(n_folds):
+
+            # Split the samples into train and validation sets
+            fold = ee.Number(fold)
+            train_samples = samples_collection.filter(ee.Filter.neq('fold', fold))
+            val_samples = samples_collection.filter(ee.Filter.eq('fold', fold))
+
+            # Train the model
+            trained_model = model.setOutputMode('PROBABILITY').train(features=train_samples, classProperty="class", inputProperties=predictors)
+
+            # Classify the model on the entire RoI (in probability mode)
+            probabilities = training_data.classify(trained_model)
+
+            # Reverse the probabilities if using SVM as the model
+            if model_name == 'SVM':
+                probabilities = ee.Image(1).subtract(probabilities)
+
+            # Get the classification of each validation sample
+            val_probs = val_samples.classify(trained_model)
+            val_preds = val_probs.map(lambda feat: feat.set('classification', ee.Number(feat.get('classification')).gte(0.5).toInt()))
+            
+            # Get the confusion matrix for the validation samples
+            val_matrix = val_preds.errorMatrix('class', 'classification')
+
+            # Collate the validation metrics
+            metrics = ee.Feature(None, {
+                'fold': fold,
+                'accuracy': val_matrix.accuracy(),
+                'precision': val_matrix.consumersAccuracy().get([0, 1]),
+                'recall': val_matrix.producersAccuracy().get([1, 0]),
+                'f1_score': val_matrix.fscore().get([1])
+            })
+
+            # Store the result for this fold
+            all_probabilies.append(probabilities)
+            all_metrics.append(metrics)
+
+        # Get the mean probability of each pixel belonging to ecosystem
+        mean_probabilities = ee.ImageCollection(all_probabilies).mean()
+
+        # Convert the list of features to a FeatureCollection
+        all_metrics = ee.FeatureCollection(all_metrics)
+        
+        return mean_probabilities, all_metrics
+
+    elif n_folds == 1:
 
         # Split the samples into train and validation sets
-        fold = ee.Number(fold)
-        train_samples = samples_collection.filter(ee.Filter.neq('fold', fold))
-        val_samples = samples_collection.filter(ee.Filter.eq('fold', fold))
+        train_samples = samples_collection.filter(ee.Filter.neq('fold', ee.Number(1)))
+        val_samples = samples_collection.filter(ee.Filter.eq('fold', ee.Number(1)))
 
         # Train the model
         trained_model = model.setOutputMode('PROBABILITY').train(features=train_samples, classProperty="class", inputProperties=predictors)
@@ -189,17 +238,7 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
             'f1_score': val_matrix.fscore().get([1])
         })
 
-        # Store the result for this fold
-        all_probabilies.append(probabilities)
-        all_metrics.append(metrics)
-
-    # Get the mean probability of each pixel belonging to ecosystem
-    mean_probabilities = ee.ImageCollection(all_probabilies).mean()
-
-    # Convert the list of features to a FeatureCollection
-    all_metrics = ee.FeatureCollection(all_metrics)
-    
-    return mean_probabilities, all_metrics
+        return probabilities, metrics
 
 def cluster_ecosystem(roi: dict, ecosystem: Optional[dict], background: Optional[dict], samples: Optional[dict], year: int, window: int, tile_scale: int, scale: int, model_name: str, seed: int = 42, factor: int = 5) -> Tuple[ee.Image, ee.ConfusionMatrix]:
     """
