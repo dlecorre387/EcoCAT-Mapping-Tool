@@ -1652,7 +1652,8 @@ def settings(request, app_workspace, user_workspace):
                 user_dict = get_user_input(user_workspace.path, 'input')
                 if user_dict is not None:
                     for year in user_dict['years']:
-                        user_dict.pop(str(year))
+                        if user_dict.get(str(year), None) is not None:
+                            user_dict.pop(str(year))
                     add_user_input(user_workspace.path, user_dict, 'input')
                 
                 # Remove the samples if they exist
@@ -1692,6 +1693,7 @@ def settings(request, app_workspace, user_workspace):
                 default_method = settings_dict['method']
                 default_spacing = settings_dict['spacing']
                 default_reduce = settings_dict['reduce']
+                default_folds = settings_dict['folds']
 
     # Raise any errors as a message
     except Exception as e:
