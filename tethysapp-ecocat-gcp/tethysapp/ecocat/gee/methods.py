@@ -487,7 +487,11 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     
     # Get the samples as a client-side dictionary to be able to perform VIF
     samples_collection = ecosystem_samples.merge(background_samples).getInfo()
-    # samples = samples_collection
+
+    # Check the format of the samples
+    samples_collection, samples_error = check_geom(samples_collection)
+    if samples_error:
+        raise ValueError(samples_error)
 
     # # Get a list of the predictors
     # if int(year) >= 2017 and int(year) <= 2025:
@@ -510,7 +514,7 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     # # Remove high VIF predictors (VIF > 5) from the samples
     # samples_collection = samples_collection.map(lambda feat: feat.select(selected_predictors)).getInfo()
 
-    return samples_collection    
+    return samples_collection
 
 def get_classification_url(roi: dict, samples: dict, scale: int, model_name: str, method: str, year: str, window: int, reduce: int, tile_scale: int = 1, n_folds: int = 5, seed: int = 42) -> Tuple[str, str]:
     """
