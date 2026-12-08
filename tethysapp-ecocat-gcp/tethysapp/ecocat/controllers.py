@@ -636,11 +636,16 @@ def labelling(request, app_workspace, user_workspace):
                                 for key in ['prob_url', 'class_url', 'task', 'samples']:
                                     if user_dict[str(year)].get(key, None) is not None:
                                         user_dict[str(year)].pop(key)
+
+                                # Save the user input and labels
                                 add_user_input(user_workspace.path, user_dict, 'input')
                                 add_user_input(user_workspace.path, geoms, class_name, year)
+
+                                # Remove the samples
                                 samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
                                 if os.path.exists(samples_path):
                                     os.remove(samples_path)
+                                
                             else:
                                 raise ValueError(geoms_error)
 
@@ -749,7 +754,12 @@ def labelling(request, app_workspace, user_workspace):
                             user_dict[str(year)].pop(key)
 
                     # Update the user input
-                    add_user_input(user_workspace.path, user_dict, 'input')          
+                    add_user_input(user_workspace.path, user_dict, 'input')  
+
+                    # Remove the samples
+                    samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
+                    if os.path.exists(samples_path):
+                        os.remove(samples_path)
                 
                 # Show error if the year is missing
                 else:
