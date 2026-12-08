@@ -166,6 +166,11 @@ def input(request, app_workspace, user_workspace):
             
                 # Get the RoI as a GeoJSON if it exists
                 default_roi = get_user_input(app_workspace.path, 'roi')
+
+                # Remove all labels and samples if they exist
+                for file in os.listdir(user_workspace.path):
+                    if file.startswith('ecosystem') or file.startswith('background') or file.startswith('samples'):
+                        os.remove(os.path.join(user_workspace.path, file))
         
                 # Save the user input to the user's workspace
                 add_user_input(user_workspace.path, user_dict, 'input')
@@ -310,7 +315,7 @@ def input(request, app_workspace, user_workspace):
                 add_user_input(user_workspace.path, user_dict, 'input')
                 add_user_input(user_workspace.path, roi, 'roi')
 
-                # Remove the ecosystem and background labels
+                # Remove all labels and samples if they exist
                 for file in os.listdir(user_workspace.path):
                     if file.startswith('ecosystem') or file.startswith('background') or file.startswith('samples'):
                         os.remove(os.path.join(user_workspace.path, file))
@@ -334,7 +339,7 @@ def input(request, app_workspace, user_workspace):
                 if os.path.exists(roi_path):
                     os.remove(roi_path)
 
-                # Remove the ecosystem and background labels if they exist
+                # Remove all labels and samples if they exist
                 for file in os.listdir(user_workspace.path):
                     if file.startswith('ecosystem') or file.startswith('background') or file.startswith('samples'):
                         os.remove(os.path.join(user_workspace.path, file))
