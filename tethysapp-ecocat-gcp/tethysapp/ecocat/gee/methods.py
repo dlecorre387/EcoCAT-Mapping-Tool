@@ -510,10 +510,6 @@ def get_samples_collection(year: str, roi: dict, ecosystem: dict, background: di
     # # Remove high VIF predictors (VIF > 5) from the samples
     # samples_collection = samples_collection.map(lambda feat: feat.select(selected_predictors)).getInfo()
 
-    # Set geometry to null for each feature
-    for i in range(len(samples_collection['features'])):
-        samples_collection["features"][i]["geometry"] = None
-
     return samples_collection    
 
 def get_classification_url(roi: dict, samples: dict, scale: int, model_name: str, method: str, year: str, window: int, reduce: int, tile_scale: int = 1, n_folds: int = 5, seed: int = 42) -> Tuple[str, str]:
