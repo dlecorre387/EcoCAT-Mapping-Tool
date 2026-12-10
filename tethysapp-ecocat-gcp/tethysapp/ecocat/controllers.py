@@ -730,10 +730,6 @@ def labelling(request, app_workspace, user_workspace):
                 # Check that the year has been provided
                 if year:
 
-                    # Check that there are labels to delete
-                    if user_dict.get(str(year), None) is None:
-                        raise OSError(f"No labels have been saved yet for {year}, so none could be deleted")
-                    
                     # Check that the class has been provided
                     if class_name:
                         
@@ -756,13 +752,15 @@ def labelling(request, app_workspace, user_workspace):
                         class_error = "Please select a class"
                         raise ValueError("Please fix errors")
 
-                    # Remove the classification info from the user input if it exists
-                    for key in ['prob_url', 'class_url', 'task', 'samples']:
-                        if user_dict[str(year)].get(key, None) is not None:
-                            user_dict[str(year)].pop(key)
+                    if user_dict.get(str(year), None):
 
-                    # Update the user input
-                    add_user_input(user_workspace.path, user_dict, 'input')  
+                        # Remove the classification info from the user input if it exists
+                        for key in ['prob_url', 'class_url', 'task', 'samples']:
+                            if user_dict[str(year)].get(key, None) is not None:
+                                user_dict[str(year)].pop(key)
+
+                        # Update the user input
+                        add_user_input(user_workspace.path, user_dict, 'input')  
 
                     # Remove the samples
                     samples_path = os.path.join(user_workspace.path, f'samples_{year}.geojson')
@@ -917,7 +915,7 @@ def labelling(request, app_workspace, user_workspace):
                     controls=['ZoomSlider', 'FullScreen'],
                     basemap=[
                         {'OpenStreetMap': {'control_label': 'Default'}},
-                        # {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
+                        {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
                         ],
                     legend=True,
                     attributes={'id': 'map_view'})
@@ -1204,7 +1202,7 @@ def mapping(request, app_workspace, user_workspace):
                     controls=['ZoomSlider', 'FullScreen'],
                     basemap=[
                         {'OpenStreetMap': {'control_label': 'Default'}},
-                        # {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
+                        {'ESRI': {'layer': 'World_Imagery', 'control_label': 'Satellite'}}
                         ],
                     view=initial_view,
                     legend=True)
