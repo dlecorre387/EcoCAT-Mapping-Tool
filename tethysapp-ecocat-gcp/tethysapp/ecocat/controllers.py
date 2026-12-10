@@ -2553,8 +2553,8 @@ def get_download(request, app_workspace, user_workspace):
             \nPlease wait for the export to finish/fail before changing any of the input in the 'User Input' or 'Labelling' pages as this will wipe the export information to allow for new ones, meaning you will not be able to access the initial export.'''
             export_url = None
 
-            # Update the response data
-            response_data.update({'success': True, 'url': export_url, 'warning': warning})
+        # Update the response data
+        response_data.update({'success': True, 'url': export_url, 'warning': warning})
             
     # Add an error message to the response data if an exception occurs
     except Exception:
