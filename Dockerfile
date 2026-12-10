@@ -2,7 +2,7 @@
 FROM tethysplatform/tethys-core:4.3.8-py3.12-dj5.2
 
 # Define some environment variables to configure the Tethys Portal
-ENV DEBUG="True"
+ENV DEBUG="False"
 ENV ALLOWED_HOSTS="\"[localhost, 34.89.123.66, 34.39.95.217, map.ecocatproject.org]\""
 ENV CRSF_TRUST_ORIGINS="\"[http://localhost, http://34.89.123.66, https://34.39.95.217, https://map.ecocatproject.org]\""
 
@@ -25,7 +25,7 @@ RUN tethys settings --set TETHYS_PORTAL_CONFIG.ENABLE_OPEN_SIGNUP false
 RUN tethys settings --set TETHYS_PORTAL_CONFIG.ENABLE_OPEN_PORTAL false
 RUN tethys settings --set TETHYS_PORTAL_CONFIG.MULTIPLE_APP_MODE false
 RUN tethys settings --set TETHYS_PORTAL_CONFIG.STANDALONE_APP ecocat
-RUN tethys settings --set DATA_UPLOAD_MAX_MEMORY_SIZE 1000000000
+RUN tethys settings --set DATA_UPLOAD_MAX_MEMORY_SIZE 10000000
 
 # Expose port 8080
 EXPOSE 8080/tcp

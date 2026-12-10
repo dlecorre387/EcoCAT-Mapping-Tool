@@ -667,7 +667,7 @@ def labelling(request, app_workspace, user_workspace):
                     year_error = "Please select an assessment period"
                     raise ValueError("Please fix errors")
 
-            # If polygon labels need to be converted to ponts
+            # If polygon labels need to be converted to points
             if 'points' in request.POST:
 
                 # Check that the year has been provided
@@ -676,21 +676,24 @@ def labelling(request, app_workspace, user_workspace):
                     # Check that the class has been provided
                     if class_name:
 
-                        # Check that there are labels on screen
-                        if geoms:
+                        # Get the labels from the relevant class
+                        saved_geoms = get_user_input(user_workspace.path, class_name, default_year)
+
+                        # Check that there are saved labels
+                        if saved_geoms:
 
                             # Check that the geometry is valid
-                            geoms, geoms_error = check_geom(geoms)
-                            if geoms_error and not geoms_error.startswith("More than one geometry type found"):
-                                raise ValueError(geoms_error)
+                            saved_geoms, saved_geoms_error = check_geom(saved_geoms)
+                            if saved_geoms_error and not saved_geoms_error.startswith("More than one geometry type found"):
+                                raise ValueError(saved_geoms_error)
 
                             # Convert any polygons to points with a set spacing
-                            point_geoms = convert_polygons_to_points(geoms, scale, spacing)
+                            point_geoms = convert_polygons_to_points(saved_geoms, scale, spacing)
 
                             # Check that the geometry is still valid
-                            point_geoms, geoms_error = check_geom(point_geoms)
-                            if geoms_error:
-                                raise ValueError(geoms_error)
+                            point_geoms, point_geoms_error = check_geom(point_geoms)
+                            if point_geoms_error:
+                                raise ValueError(point_geoms_error)
 
                             # Remove the classification info from the user input if it exists
                             for key in ['prob_url', 'class_url', 'task', 'samples']:
@@ -707,7 +710,7 @@ def labelling(request, app_workspace, user_workspace):
                                 os.remove(samples_path)
 
                         else:
-                            raise ValueError(f"No {class_name} labels have been created yet for {year}")
+                            raise ValueError(f"No {class_name} labels have been saved yet for {year}")
 
                     # Show error if the class is missing
                     else:
@@ -835,6 +838,17 @@ def labelling(request, app_workspace, user_workspace):
             # Reset the default values
             default_year = year
             default_class_name = class_name
+
+        # Check the sizes of the ecosystem and background labels
+        ecosystem_size = 0
+        background_size = 0
+        if ecosystem is not None:
+            ecosystem_size = os.path.getsize(os.path.join(user_workspace.path, f'ecosystem_labels_{default_year}.geojson'))        
+        if background is not None:
+            background_size = os.path.getsize(os.path.join(user_workspace.path, f'background_labels_{default_year}.geojson'))        
+        if ecosystem_size + background_size > 2000000:
+            ecosystem = background = None
+            raise OSError(f"The file size of your labels is too large ({ecosystem_size + background_size:0.0f} bytes) to display on screen, but have been saved.")
 
     # Raise any errors
     except Exception:

@@ -151,6 +151,21 @@ var LABELLING = (function() {
 
         });
 
+        // If the convert to points button is clicked
+        $('#points').on('click', function() {
+
+            // Check that the year and class are both provided
+            if (m_year !== '' && m_class_name !== ''){
+            
+                // Show the loading icon
+                $('#default-loader').addClass('show');
+
+            } else {
+                alert("Please select a year and class converting polygons to points")
+            };
+
+        });
+
         // If the download GeoJSON labels button is clicked
         $('#labels').on('click', function() {
 
