@@ -198,13 +198,13 @@ def classify_ecosystem(roi: dict, samples: dict, year: int, window: int, scale: 
             all_probabilies.append(probabilities)
             all_metrics.append(metrics)
 
-        # Get the mean probability of each pixel belonging to ecosystem
-        mean_probabilities = ee.ImageCollection(all_probabilies).mean()
+        # Collate the probabilities into an ImageCollection
+        all_probabilities = ee.ImageCollection(all_probabilies)
 
         # Convert the list of features to a FeatureCollection
         all_metrics = ee.FeatureCollection(all_metrics)
         
-        return mean_probabilities, all_metrics
+        return all_probabilities, all_metrics
 
     # If no cross-validation is chosen
     elif n_folds == 1:

@@ -522,7 +522,7 @@ def get_classification_url(roi: dict, samples: dict, scale: int, model_name: str
     """
 
     # Classify the ecosystem
-    mean_probabilities, _ = classify_ecosystem(roi=roi,
+    all_probabilities, _ = classify_ecosystem(roi=roi,
                                             samples=samples,
                                             year=year,
                                             window=window,
@@ -533,9 +533,12 @@ def get_classification_url(roi: dict, samples: dict, scale: int, model_name: str
                                             tile_scale=tile_scale,
                                             n_folds=n_folds,
                                             seed=seed)
+
+    # Get the mean of the probabilities
+    mean_probabilities = all_probabilities.mean()
     
-    # Threshold the mean probabilities to get the classification
-    classification = mean_probabilities.gte(0.5).toUint8()
+    # Threshold the probabilities and take the modal classification
+    classification = all_probabilities.map(lambda image: image.gte(0.5)).mode().toUint8()
 
     # Get the tile urls for the classification and probabilities
     prob_url = image_to_map_id(mean_probabilities, vis_params={'min': 0, 'max': 1, 'palette': ['#d7191c', '#fdae61', '#ffffc0', '#a6d96a', '#1a9641']})
@@ -629,7 +632,7 @@ def export_classification(user_name: str, roi: dict, samples: dict, scale: int, 
     """
     
     # Classify the ecosystem
-    mean_probabilities, _ = classify_ecosystem(roi=roi,
+    all_probabilities, _ = classify_ecosystem(roi=roi,
                                     samples=samples,
                                     year=year,
                                     window=window,
@@ -641,8 +644,8 @@ def export_classification(user_name: str, roi: dict, samples: dict, scale: int, 
                                     n_folds=n_folds,
                                     seed=seed)
 
-    # Threshold the mean probabilities to get the classification
-    classification = mean_probabilities.gte(0.5).toUint8().rename('ecosystem')
+    # Threshold the probabilities and take the modal classification
+    classification = all_probabilities.map(lambda image: image.gte(0.5)).mode().toUint8().rename('ecosystem')
 
     # Set all masked pixels to zero
     classification = classification.unmask(0)
