@@ -1638,10 +1638,10 @@ def settings(request, app_workspace, user_workspace):
                 # Verify the spacing factor
                 try: 
                     spacing = int(spacing)
-                    if spacing >= 1 and spacing <= 100:
+                    if spacing >= 1 and spacing <= 1000:
                         default_spacing = spacing
                     else:
-                        spacing_error = "Spatial distancing factor must be between 1 and 100"
+                        spacing_error = "Spatial distancing factor must be between 1 and 1000"
                 except:
                     spacing_error = "Spatial distancing factor should be an integer value"
 
@@ -1769,7 +1769,7 @@ def settings(request, app_workspace, user_workspace):
     spacing_input = RangeSlider(name='spacing',
                             display_text="",
                             min=1,
-                            max=100,
+                            max=1000,
                             initial=default_spacing,
                             step=1,
                             error=spacing_error,
